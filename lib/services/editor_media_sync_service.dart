@@ -35,7 +35,7 @@ class EditorMediaSyncService {
     required String filename,
     required String mimeType,
     required String mediaKind,
-    int _restartCount = 0,
+    int restartCount = 0,
   }) async {
     final size = await file.length();
     final stat = await file.stat();
