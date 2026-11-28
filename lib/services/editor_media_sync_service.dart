@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 
@@ -11,6 +12,7 @@ import 'backend.dart';
 /// Upload URLs are short-lived bearer capabilities and are kept in memory only.
 class EditorMediaSyncService {
   static const int chunkBytes = 8 * 1024 * 1024;
+  static const FlutterSecureStorage _secureStorage = FlutterSecureStorage();
 
   Future<List<Map<String, dynamic>>> listAssets(String editorProjectId) async {
     final response = await supabase.functions.invoke(
@@ -35,26 +37,63 @@ class EditorMediaSyncService {
     required String mediaKind,
   }) async {
     final size = await file.length();
-    final start = await supabase.functions.invoke(
-      'wedding-editor-media',
-      body: {
-        'action': 'start',
-        'editorProjectId': editorProjectId,
-        'filename': filename,
-        'sizeBytes': size,
-        'mimeType': mimeType,
-        'mediaKind': mediaKind,
-      },
-    );
-    final startData = start.data;
-    if (start.status < 200 || start.status >= 300 || startData is! Map || startData['ok'] != true) {
-      throw Exception(startData is Map ? startData['error'] ?? 'Could not start Drive upload' : 'Could not start Drive upload');
+    final stat = await file.stat();
+    final keySuffix = base64Url.encode(utf8.encode('${file.path}:$size:${stat.modified.microsecondsSinceEpoch}')).replaceAll('=', '');
+    final storageKey = 'wedding_editor_upload_${editorProjectId}_$keySuffix';
+    Map<String, dynamic>? startData;
+    final savedSessionId = await _secureStorage.read(key: storageKey);
+    if (savedSessionId != null && savedSessionId.isNotEmpty) {
+      final resumed = await supabase.functions.invoke(
+        'wedding-editor-media',
+        body: {'action': 'resume', 'editorProjectId': editorProjectId, 'sessionId': savedSessionId},
+      );
+      if (resumed.status >= 200 && resumed.status < 300 && resumed.data is Map && resumed.data['ok'] == true) {
+        startData = Map<String, dynamic>.from(resumed.data as Map);
+      } else {
+        await _secureStorage.delete(key: storageKey);
+      }
+    }
+    if (startData == null) {
+      final start = await supabase.functions.invoke(
+        'wedding-editor-media',
+        body: {
+          'action': 'start',
+          'editorProjectId': editorProjectId,
+          'filename': filename,
+          'sizeBytes': size,
+          'mimeType': mimeType,
+          'mediaKind': mediaKind,
+        },
+      );
+      final data = start.data;
+      if (start.status < 200 || start.status >= 300 || data is! Map || data['ok'] != true) {
+        throw Exception(data is Map ? data['error'] ?? 'Could not start Drive upload' : 'Could not start Drive upload');
+      }
+      startData = Map<String, dynamic>.from(data);
+      await _secureStorage.write(key: storageKey, value: startData['sessionId'].toString());
     }
     final sessionId = startData['sessionId'].toString();
     final uploadUri = Uri.parse(startData['uploadUrl'].toString());
     String? fileId;
     var offset = 0;
-    while (offset < size) {
+
+    // Ask Google which bytes have already arrived. This makes interrupted uploads resumable.
+    final status = await http.put(
+      uploadUri,
+      headers: {'Content-Length': '0', 'Content-Range': 'bytes */$size'},
+      body: Uint8List(0),
+    );
+    if (status.statusCode == 200 || status.statusCode == 201) {
+      fileId = (jsonDecode(status.body) as Map)['id']?.toString();
+    } else if (status.statusCode == 308) {
+      final range = status.headers['range'];
+      final match = range == null ? null : RegExp(r'bytes=0-(\\d+)').firstMatch(range);
+      offset = match == null ? 0 : int.parse(match.group(1)!) + 1;
+    } else {
+      throw Exception('Could not resume Google Drive upload (${status.statusCode}).');
+    }
+
+    while (fileId == null && offset < size) {
       final endExclusive = (offset + chunkBytes).clamp(0, size);
       final builder = BytesBuilder(copy: false);
       await for (final part in file.openRead(offset, endExclusive)) {
@@ -78,7 +117,10 @@ class EditorMediaSyncService {
       if (response.statusCode != 308) {
         throw Exception('Google Drive upload failed (${response.statusCode}).');
       }
-      offset = endExclusive;
+      final range = response.headers['range'];
+      final match = range == null ? null : RegExp(r'bytes=0-(\\d+)').firstMatch(range);
+      offset = match == null ? endExclusive : int.parse(match.group(1)!) + 1;
+      if (offset < endExclusive) throw Exception('Google Drive acknowledged only part of the upload chunk.');
     }
     if (fileId == null || fileId.isEmpty) throw Exception('Google Drive did not confirm the uploaded file.');
     final finish = await supabase.functions.invoke(
@@ -94,6 +136,7 @@ class EditorMediaSyncService {
     if (finish.status < 200 || finish.status >= 300 || finishData is! Map || finishData['ok'] != true) {
       throw Exception(finishData is Map ? finishData['error'] ?? 'Could not verify Drive upload' : 'Could not verify Drive upload');
     }
+    await _secureStorage.delete(key: storageKey);
     return Map<String, dynamic>.from(finishData);
   }
 
