@@ -44,6 +44,13 @@ Deno.serve(async(req:Request)=>{
    if(saveError||saved!==true)return json({error:"UPLOAD_SESSION_SAVE_FAILED"},500);
    return json({ok:true,sessionId,uploadUrl,chunkSizeBytes:8388608,expectedSizeBytes:size});
   }
+  if(action==="resume"){
+   const sessionId=String(body.sessionId??"");
+   const {data:sessions,error}=await admin.rpc("wedding_editor_media_session_get",{p_session_id:sessionId,p_editor_project_id:editorId});
+   const session=Array.isArray(sessions)?sessions[0]:null;
+   if(error||!session)return json({error:"UPLOAD_SESSION_NOT_FOUND"},404);
+   return json({ok:true,sessionId,uploadUrl:session.google_session_uri,expectedSizeBytes:Number(session.expected_size_bytes),filename:session.original_filename,mimeType:session.mime_type,mediaKind:session.media_kind});
+  }
   if(action==="finalize"){
    const sessionId=String(body.sessionId??""),fileId=String(body.fileId??"");
    const {data:sessions,error}=await admin.rpc("wedding_editor_media_session_get",{p_session_id:sessionId,p_editor_project_id:editorId});
