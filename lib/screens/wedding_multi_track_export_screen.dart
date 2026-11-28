@@ -210,7 +210,6 @@ class _WeddingMultiTrackExportScreenState
         final path = item['path']?.toString();
         if (path == null || !File(path).existsSync()) continue;
         final file = File(path);
-        final size = await file.length();
         final name = item['name']?.toString() ?? (audio ? 'Wedding music' : 'Wedding clip');
         final uploaded = await _mediaSync.uploadFile(
           editorProjectId: editorId,
