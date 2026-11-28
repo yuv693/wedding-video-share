@@ -202,7 +202,6 @@ class _WeddingMultiTrackExportScreenState
       await supabase.from('wedding_editor_projects').update(payload).eq('id', editorId);
     }
 
-    final assets = await _mediaSync.listAssets(editorId);
     Future<void> syncList(List<dynamic> items, bool audio) async {
       for (final raw in items) {
         final item = Map<String, dynamic>.from(raw as Map);
@@ -213,33 +212,14 @@ class _WeddingMultiTrackExportScreenState
         final file = File(path);
         final size = await file.length();
         final name = item['name']?.toString() ?? (audio ? 'Wedding music' : 'Wedding clip');
-        Map<String, dynamic>? existingAsset;
-        for (final asset in assets) {
-          if (asset['original_filename'] == name &&
-              (asset['file_size_bytes'] as num?)?.toInt() == size &&
-              asset['media_kind'] == (audio ? 'audio' : 'video')) {
-            existingAsset = asset;
-            break;
-          }
-        }
-        if (existingAsset != null) {
-          item['driveFileId'] = existingAsset['drive_file_id'];
-        } else {
-          final uploaded = await _mediaSync.uploadFile(
-            editorProjectId: editorId,
-            file: file,
-            filename: name,
-            mimeType: _mediaMimeType(path, audio: audio),
-            mediaKind: audio ? 'audio' : 'video',
-          );
-          item['driveFileId'] = uploaded['fileId'];
-          assets.add({
-            'drive_file_id': uploaded['fileId'],
-            'original_filename': name,
-            'file_size_bytes': size,
-            'media_kind': audio ? 'audio' : 'video',
-          });
-        }
+        final uploaded = await _mediaSync.uploadFile(
+          editorProjectId: editorId,
+          file: file,
+          filename: name,
+          mimeType: _mediaMimeType(path, audio: audio),
+          mediaKind: audio ? 'audio' : 'video',
+        );
+        item['driveFileId'] = uploaded['fileId'];
       }
     }
     await syncList(timeline['clips'] as List, false);
