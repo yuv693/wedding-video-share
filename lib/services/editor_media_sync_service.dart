@@ -87,7 +87,7 @@ class EditorMediaSyncService {
       fileId = (jsonDecode(status.body) as Map)['id']?.toString();
     } else if (status.statusCode == 308) {
       final range = status.headers['range'];
-      final match = range == null ? null : RegExp(r'bytes=0-(\\d+)').firstMatch(range);
+      final match = range == null ? null : RegExp(r'bytes=0-(\d+)').firstMatch(range);
       offset = match == null ? 0 : int.parse(match.group(1)!) + 1;
     } else {
       throw Exception('Could not resume Google Drive upload (${status.statusCode}).');
@@ -118,7 +118,7 @@ class EditorMediaSyncService {
         throw Exception('Google Drive upload failed (${response.statusCode}).');
       }
       final range = response.headers['range'];
-      final match = range == null ? null : RegExp(r'bytes=0-(\\d+)').firstMatch(range);
+      final match = range == null ? null : RegExp(r'bytes=0-(\d+)').firstMatch(range);
       offset = match == null ? endExclusive : int.parse(match.group(1)!) + 1;
       if (offset < endExclusive) throw Exception('Google Drive acknowledged only part of the upload chunk.');
     }
