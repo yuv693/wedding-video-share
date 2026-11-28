@@ -144,7 +144,17 @@ class _WeddingStudioHubState extends State<WeddingStudioHub> {
         const SizedBox(height: 16),
         const Text('More wedding tools', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
         const SizedBox(height: 8),
-        _comingSoon(Icons.qr_code_2, 'QR Wedding Album', 'Private guest album and upload permissions'),
+        Card(
+          child: ListTile(
+            leading: const Icon(Icons.qr_code_2, color: Color(0xFF6F2438)),
+            title: const Text('QR Wedding Album'),
+            subtitle: const Text('Create a private guest album, set PIN and expiry, allow uploads and downloads, and revoke access'),
+            trailing: const Chip(label: Text('Free')),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const WeddingQrAlbumScreen()),
+            ),
+          ),
+        ),
         Card(
           child: ListTile(
             leading: const Icon(Icons.camera_alt_outlined, color: Color(0xFF6F2438)),
