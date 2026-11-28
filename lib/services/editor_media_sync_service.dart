@@ -87,9 +87,9 @@ class EditorMediaSyncService {
     if (status.statusCode == 200 || status.statusCode == 201) {
       fileId = (jsonDecode(status.body) as Map)['id']?.toString();
     } else if (status.statusCode == 404 || status.statusCode == 410) {
-      if (_restartCount >= 1) throw Exception('Google Drive upload session expired. Please save again.');
+      if (restartCount >= 1) throw Exception('Google Drive upload session expired. Please save again.');
       await _secureStorage.delete(key: storageKey);
-      return uploadFile(editorProjectId: editorProjectId, file: file, filename: filename, mimeType: mimeType, mediaKind: mediaKind, _restartCount: _restartCount + 1);
+      return uploadFile(editorProjectId: editorProjectId, file: file, filename: filename, mimeType: mimeType, mediaKind: mediaKind, restartCount: restartCount + 1);
     } else if (status.statusCode == 308) {
       final range = status.headers['range'];
       final match = range == null ? null : RegExp(r'bytes=0-(\d+)').firstMatch(range);
