@@ -149,6 +149,7 @@ class _WeddingStudioAdminScreenState extends State<WeddingStudioAdminScreen> {
     final billing = dashboard['billing'] is Map
         ? Map<String, dynamic>.from(dashboard['billing'] as Map)
         : <String, dynamic>{};
+    final paymentNotifications = payments.where((p) => p['gateway'] == 'razorpay' && ['verified', 'failed'].contains(p['status'])).take(5).toList();
     return DefaultTabController(
       length: 6,
       child: Scaffold(
@@ -173,6 +174,23 @@ class _WeddingStudioAdminScreenState extends State<WeddingStudioAdminScreen> {
                 : TabBarView(children: [
                     ListView(padding: const EdgeInsets.all(16), children: [
                       const Chip(label: Text('Development Mode • Admin only')),
+                      const Text('Payment notifications', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
+                      if (paymentNotifications.isEmpty)
+                        const Card(child: ListTile(
+                          leading: Icon(Icons.notifications_none),
+                          title: Text('No Razorpay payment notifications yet'),
+                          subtitle: Text('Verified and failed Razorpay payments will appear here. Refresh to check the latest status.'),
+                        ))
+                      else ...paymentNotifications.map((p) => Card(child: ListTile(
+                        leading: Icon(
+                          p['status'] == 'verified' ? Icons.check_circle : Icons.error_outline,
+                          color: p['status'] == 'verified' ? Colors.green : Colors.red,
+                        ),
+                        title: Text(p['status'] == 'verified' ? 'Payment received • ${_rupees(p['amount_paise'])}' : 'Payment failed • ${_rupees(p['amount_paise'])}'),
+                        subtitle: Text('${p['customerEmail'] ?? 'Customer'} • Razorpay • ${p['verified_at'] ?? p['created_at'] ?? ''}'),
+                        trailing: const Icon(Icons.notifications_active_outlined),
+                      ))),
+                      const SizedBox(height: 12),
                       const Text('Module totals', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
                       ...modules.entries.map((e) => Card(child: ListTile(
                         title: Text(e.key.replaceAll('_', ' ').toUpperCase()),
