@@ -174,7 +174,6 @@ class _WeddingInstagramHandoffScreenState extends State<WeddingInstagramHandoffS
                           '${(reel.file.lengthSync() / 1024 / 1024).toStringAsFixed(1)} MB • ${reel.cloud ? 'Restored from Google Drive' : 'On this device'}',
                         ),
                         trailing: Wrap(
-                          mainAxisSize: MainAxisSize.min,
                           spacing: 4,
                           children: [
                             IconButton(
