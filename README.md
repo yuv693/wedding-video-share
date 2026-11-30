@@ -17,8 +17,9 @@ Flutter Android app for private wedding-video sharing and independent wedding to
 - The app never deletes the original video from the phone.
 - The customer must explicitly consent before any Drive copy is deleted. Without consent, retain it.
 - Upload locks only after the server verifies the full receiver transfer.
-- The ₹290 payment is not treated as paid until the server verifies the Razorpay webhook.
-- Only after payment verification, create the private receiver link and six-digit PIN.
+- Razorpay must confirm the ₹290 payment server-side (signature + captured payment / webhook).
+- A verified Razorpay payment remains pending until the admin manually approves it in Wedding Studio Admin.
+- Only after admin approval, create the private receiver link and six-digit PIN.
 
 ## Unified application structure
 Keep one Wedding Video Share app and one customer account/workspace. Preserve the existing upload and ₹290 share-payment flow while integrating the older upload/share workflow with the newer Wedding Studio modules. Do not create duplicate app shells, duplicate customer records, or parallel payment systems. Each module must have its own entry point and may be used without opening the other modules.
@@ -29,10 +30,12 @@ Keep one Wedding Video Share app and one customer account/workspace. Preserve th
 3. Customer connects Google Drive separately using Drive OAuth.
 4. Customer uploads one video to their own Drive using resumable upload.
 5. Customer may use the free Wedding Studio modules independently.
-6. When ready to share the uploaded video, the customer taps **Share Video – Pay ₹290**.
-7. After verified payment, the app creates a private receiver link and six-digit PIN.
-8. The receiver enters the PIN and downloads the video. The server verifies the full streamed byte count.
-9. After a complete verified transfer, the upload slot is locked. The Drive copy is deleted only if the customer gave explicit consent; otherwise it is retained.
+6. When ready to share the uploaded video, the customer taps **Share Video – Pay ₹290** and pays through Razorpay.
+7. The server verifies the Razorpay payment; the order then waits for manual admin approval.
+8. Admin reviews the verified payment in Wedding Studio Admin and approves it.
+9. Only after approval, the app creates a private receiver link and six-digit PIN.
+10. The receiver enters the PIN and downloads the video. The server verifies the full streamed byte count.
+11. After a complete verified transfer, the upload slot is locked. The Drive copy is deleted only if the customer gave explicit consent; otherwise it is retained.
 
 ## Implementation status
 Deployed functions and UI routes are not proof that every third-party integration or complete journey has passed real-device testing. Mark modules as Live only after backend, permissions, security and end-to-end acceptance tests pass.
@@ -40,7 +43,7 @@ Deployed functions and UI routes are not proof that every third-party integratio
 - Supabase Auth creates the customer identity; verified email is used for account recovery.
 - Google Drive authorization is a separate OAuth flow.
 - Video upload uses resumable chunks and verifies the uploaded file size.
-- Razorpay checkout is not considered paid until the server webhook verifies it.
+- Razorpay payment is first verified server-side; the customer share workflow remains locked until manual admin approval.
 - Receiver completion is based on server-observed full byte transfer. It does not prove the receiver device saved the file to disk or independently verify the downloaded file checksum.
 - GitHub Actions builds an Android App Bundle and installable APK. The workflow uses a development signing key unless all four Android signing secrets are configured.
 - Flutter widget tests and static analysis run in CI.
