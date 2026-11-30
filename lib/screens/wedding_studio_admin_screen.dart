@@ -91,6 +91,35 @@ class _WeddingStudioAdminScreenState extends State<WeddingStudioAdminScreen> {
   }
 
 
+  Future<void> _approveRazorpayPayment(Map<String,dynamic> payment) async {
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Approve verified ₹290 Razorpay payment?'),
+        content: const Text('Razorpay has already confirmed the ₹290 payment. Approving here unlocks the customer’s private video link and PIN.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Approve & unlock')),
+        ],
+      ),
+    );
+    if (confirm != true) return;
+    setState(() => loading = true);
+    try {
+      final response = await supabase.functions.invoke('wedding-studio-admin', body: {
+        'action': 'approve_razorpay_payment',
+        'paymentId': payment['id'],
+      });
+      final data = response.data;
+      if (response.status < 200 || response.status >= 300 || data is! Map || data['ok'] != true) {
+        throw Exception(data is Map ? (data['error'] ?? 'Payment approval failed') : 'Payment approval failed');
+      }
+      await load();
+    } catch (e) {
+      if (mounted) setState(() { loading = false; error = 'Razorpay approval failed: $e'; });
+    }
+  }
+
   Future<void> _updateSupport(Map<String,dynamic> ticket) async {
     String status = ticket['status']?.toString() ?? 'open';
     final response = TextEditingController(text: ticket['admin_response']?.toString() ?? '');
@@ -222,15 +251,22 @@ class _WeddingStudioAdminScreenState extends State<WeddingStudioAdminScreen> {
                       itemBuilder: (context, i) {
                         final p = payments[i];
                         final pendingManual = p['gateway'] == 'manual_upi' && p['status'] == 'pending';
+                        final pendingRazorpayApproval = p['gateway'] == 'razorpay' &&
+                            p['status'] == 'verified' && p['orderPaymentStatus'] == 'pending_approval';
                         return Card(child: ListTile(
                           title: Text(_rupees(p['amount_paise'])),
-                          subtitle: Text('${p['customerEmail'] ?? 'Customer'} • ${p['gateway'] ?? ''}'),
-                          trailing: pendingManual
-                              ? Row(mainAxisSize: MainAxisSize.min, children: [
-                                  IconButton(tooltip: 'Approve ₹290', onPressed: () => _reviewPayment(p, 'approve'), icon: const Icon(Icons.check_circle_outline, color: Colors.green)),
-                                  IconButton(tooltip: 'Reject payment', onPressed: () => _reviewPayment(p, 'reject'), icon: const Icon(Icons.cancel_outlined, color: Colors.red)),
-                                ])
-                              : Text(p['status']?.toString() ?? ''),
+                          subtitle: Text('${p['customerEmail'] ?? 'Customer'} • ${p['gateway'] ?? ''} • ${p['orderPaymentStatus'] ?? p['status'] ?? ''}'),
+                          trailing: pendingRazorpayApproval
+                              ? FilledButton(
+                                  onPressed: () => _approveRazorpayPayment(p),
+                                  child: const Text('Approve'),
+                                )
+                              : pendingManual
+                                  ? Row(mainAxisSize: MainAxisSize.min, children: [
+                                      IconButton(tooltip: 'Approve ₹290', onPressed: () => _reviewPayment(p, 'approve'), icon: const Icon(Icons.check_circle_outline, color: Colors.green)),
+                                      IconButton(tooltip: 'Reject payment', onPressed: () => _reviewPayment(p, 'reject'), icon: const Icon(Icons.cancel_outlined, color: Colors.red)),
+                                    ])
+                                  : Text(p['status']?.toString() ?? ''),
                         ));
                       },
                     ),
