@@ -129,8 +129,7 @@ class _WeddingAiHighlightsScreenState extends State<WeddingAiHighlightsScreen>{
   Widget build(BuildContext context)=>Scaffold(
     appBar:AppBar(title:const Text('AI Wedding Highlights')),
     body:loading?const Center(child:CircularProgressIndicator()):ListView(padding:const EdgeInsets.all(16),children:[
-      const Chip(label:Text('Development Mode')),
-      const Text('AI checks sampled still frames from your saved video clips and suggests highlight moments. It does not upload the full videos or analyse audio.'),
+      const Text('AI checks sampled still frames from your saved video clips and suggests highlight moments. It does not upload full videos or analyse audio. An OpenAI API key must be configured in the Supabase function secrets.'),
       CheckboxListTile(
         value:consent,
         onChanged:working?null:(v)=>setState(()=>consent=v??false),
