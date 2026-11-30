@@ -189,7 +189,15 @@ class _WeddingStudioHubState extends State<WeddingStudioHub> {
             ),
           ),
         ),
-        _comingSoon(Icons.auto_awesome, 'AI Wedding Highlights', 'Suggested highlights with customer approval'),
+        Card(
+          child: ListTile(
+            leading: const Icon(Icons.auto_awesome, color: Color(0xFF6F2438)),
+            title: const Text('AI Wedding Highlights'),
+            subtitle: const Text('Analyse sample frames, review suggestions and approve moments into your timeline'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => _openProjectTool('AI Wedding Highlights'),
+          ),
+        ),
         Card(
           child: ListTile(
             leading: const Icon(Icons.mail_outline, color: Color(0xFF6F2438)),
@@ -201,8 +209,26 @@ class _WeddingStudioHubState extends State<WeddingStudioHub> {
             ),
           ),
         ),
-        _comingSoon(Icons.video_library_outlined, 'Wedding Reels', 'Vertical 9:16 reels and export'),
-        _comingSoon(Icons.photo_camera_front_outlined, 'Instagram Connection', 'Official account connection, subject to Meta approval'),
+        Card(
+          child: ListTile(
+            leading: const Icon(Icons.video_library_outlined, color: Color(0xFF6F2438)),
+            title: const Text('Wedding Reels'),
+            subtitle: const Text('Render a vertical 9:16 MP4 from your saved wedding clips and music timeline'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => _openProjectTool('Wedding Reels'),
+          ),
+        ),
+        Card(
+          child: ListTile(
+            leading: const Icon(Icons.photo_camera_front_outlined, color: Color(0xFF6F2438)),
+            title: const Text('Instagram Reels Sharing'),
+            subtitle: const Text('Share an exported wedding reel through Android to Instagram'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const WeddingInstagramHandoffScreen()),
+            ),
+          ),
+        ),
         _comingSoon(Icons.admin_panel_settings_outlined, 'Admin & Billing', 'Separate product administration and payment records'),
       ],
     );
