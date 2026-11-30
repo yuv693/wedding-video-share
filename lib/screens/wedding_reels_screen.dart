@@ -1,4 +1,6 @@
 import 'dart:io';
+import 'dart:typed_data';
+import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:pro_video_editor/pro_video_editor.dart';
@@ -20,6 +22,9 @@ class _WeddingReelsScreenState extends State<WeddingReelsScreen> {
   String? error, outputPath, backupWarning, editorProjectId;
   final _mediaSync = EditorMediaSyncService();
   String preset = 'couple_entry';
+  final titleController = TextEditingController();
+  final captionController = TextEditingController();
+  bool warmFilter = false;
   List<Map<String,dynamic>> clips = [];
   List<Map<String,dynamic>> tracks = [];
 
@@ -33,6 +38,49 @@ class _WeddingReelsScreenState extends State<WeddingReelsScreen> {
 
   @override
   void initState() { super.initState(); load(); }
+
+  @override
+  void dispose() {
+    titleController.dispose();
+    captionController.dispose();
+    super.dispose();
+  }
+
+  Future<Uint8List?> _buildTextOverlay() async {
+    final title = titleController.text.trim().isEmpty ? (presets[preset] ?? 'Wedding Highlights') : titleController.text.trim();
+    final caption = captionController.text.trim();
+    final recorder = ui.PictureRecorder();
+    final canvas = ui.Canvas(recorder);
+    final background = ui.Paint()..color = const Color(0x99000000);
+    canvas.drawRRect(
+      ui.RRect.fromRectAndRadius(const ui.Rect.fromLTWH(40, 1450, 1000, 340), const ui.Radius.circular(28)),
+      background,
+    );
+    var y = 1500.0;
+    final titlePainter = TextPainter(
+      text: TextSpan(text: title, style: const TextStyle(color: Colors.white, fontSize: 62, fontWeight: FontWeight.w800)),
+      textDirection: TextDirection.ltr,
+      textAlign: TextAlign.center,
+      maxLines: 2,
+    )..layout(maxWidth: 920);
+    titlePainter.paint(canvas, Offset((1080 - titlePainter.width) / 2, y));
+    y += titlePainter.height + 18;
+    if (caption.isNotEmpty) {
+      final captionPainter = TextPainter(
+        text: TextSpan(text: caption, style: const TextStyle(color: Colors.white, fontSize: 36, fontWeight: FontWeight.w500)),
+        textDirection: TextDirection.ltr,
+        textAlign: TextAlign.center,
+        maxLines: 3,
+      )..layout(maxWidth: 920);
+      captionPainter.paint(canvas, Offset((1080 - captionPainter.width) / 2, y));
+    }
+    final picture = recorder.endRecording();
+    final image = await picture.toImage(1080, 1920);
+    final data = await image.toByteData(format: ui.ImageByteFormat.png);
+    image.dispose();
+    picture.dispose();
+    return data?.buffer.asUint8List();
+  }
 
   Future<void> load() async {
     try {
@@ -109,7 +157,23 @@ class _WeddingReelsScreenState extends State<WeddingReelsScreen> {
       )).toList();
       final directory = await getApplicationDocumentsDirectory();
       final output = '${directory.path}/wedding-reel-${DateTime.now().millisecondsSinceEpoch}.mp4';
+      final overlay = await _buildTextOverlay();
       final render = VideoRenderData(
+        imageLayers: overlay == null ? const [] : [
+          ImageLayer(
+            image: EditorLayerImage.memory(overlay),
+            offset: Offset.zero,
+            size: const Size(1080, 1920),
+            startTime: Duration.zero,
+            endTime: const Duration(seconds: 7),
+          ),
+        ],
+        colorFilters: warmFilter ? const [ColorFilter(matrix: [
+          1.08, 0, 0, 0, 0.02,
+          0, 1.02, 0, 0, 0.01,
+          0, 0, 0.92, 0, 0,
+          0, 0, 0, 1, 0,
+        ])] : const [],
         composition: VideoComposition(
           canvasSize: const Size(1080,1920),
           backgroundColor: const Color(0xFF000000),
@@ -164,6 +228,9 @@ class _WeddingReelsScreenState extends State<WeddingReelsScreen> {
           'edit_settings_json': {
             'clipCount': available.length,
             'audioTrackCount': audio.length,
+            'title': titleController.text.trim().isEmpty ? presets[preset] : titleController.text.trim(),
+            'caption': captionController.text.trim(),
+            'warmFilter': warmFilter,
             'localExportName': output.split('/').last,
             'driveBackedUp': driveFileId != null,
           },
@@ -195,6 +262,10 @@ class _WeddingReelsScreenState extends State<WeddingReelsScreen> {
         onChanged:rendering?null:(v)=>setState(()=>preset=v??preset),
       ),
       const SizedBox(height:12),
+      TextField(controller:titleController,decoration:const InputDecoration(labelText:'Reel title (optional; preset title is used if blank)')),
+      const SizedBox(height:8),
+      TextField(controller:captionController,maxLines:2,decoration:const InputDecoration(labelText:'Reel caption / message (optional)')),
+      SwitchListTile(contentPadding:EdgeInsets.zero,value:warmFilter,onChanged:rendering?null:(v)=>setState(()=>warmFilter=v),title:const Text('Warm wedding colour filter')),
       Text('Saved clips: ${clips.length} • Saved music tracks: ${tracks.length}'),
       FilledButton.icon(onPressed:rendering?null:renderReel,icon:const Icon(Icons.movie_creation_outlined),label:Text(rendering?'Rendering…':'Render vertical reel')),
       if(rendering)LinearProgressIndicator(value:progress==0?null:progress),
@@ -203,7 +274,7 @@ class _WeddingReelsScreenState extends State<WeddingReelsScreen> {
       if(outputPath!=null)...[
         const SizedBox(height:16),
         const Text('Vertical reel exported successfully.'),
-        OutlinedButton.icon(onPressed:()=>Share.shareXFiles([XFile(outputPath!)],text:'Wedding Reel'),icon:const Icon(Icons.share),label:const Text('Share reel')),
+        OutlinedButton.icon(onPressed:()=>Share.shareXFiles([XFile(outputPath!)],text:captionController.text.trim().isEmpty?'Wedding Reel':captionController.text.trim()),icon:const Icon(Icons.share),label:const Text('Share reel')),
       ],
     ]),
   );
