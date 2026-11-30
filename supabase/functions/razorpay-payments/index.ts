@@ -53,7 +53,7 @@ Deno.serve(async (req) => {
         if (tx.status !== "verified") {
           const { error: txUpdateError } = await admin.from("payment_transactions").update({ status: "verified", gateway_payment_id: paymentId, verified_at: new Date().toISOString(), gateway_payload: { event: event.event, payment_id: paymentId } }).eq("id", tx.id);
           if (txUpdateError) return json({ error: "PAYMENT_RECORD_UPDATE_FAILED" }, 500);
-          const { error: orderUpdateError } = await admin.from("wedding_orders").update({ payment_status: "paid", workflow_status: "video_ready_to_share" }).eq("id", tx.order_id).eq("customer_id", tx.customer_id);
+          const { error: orderUpdateError } = await admin.from("wedding_orders").update({ payment_status: "pending_approval", workflow_status: "payment_pending_admin_approval" }).eq("id", tx.order_id).eq("customer_id", tx.customer_id);
           if (orderUpdateError) return json({ error: "ORDER_PAYMENT_UPDATE_FAILED" }, 500);
           await admin.from("audit_events").insert({ actor_user_id: tx.customer_id, order_id: tx.order_id, event_type: "payment_verified", event_data: { gateway: "razorpay", payment_id: paymentId, amount_paise: 29000 } });
         }
@@ -82,7 +82,7 @@ Deno.serve(async (req) => {
   if (req.method !== "POST") return json({ error: "POST_REQUIRED" }, 405);
   let body: Record<string, unknown>;
   try { body = await req.json(); } catch { return json({ error: "INVALID_JSON" }, 400); }
-  if (!["prepare_upload", "create_order"].includes(String(body.action ?? ""))) return json({ error: "ACTION_NOT_SUPPORTED" }, 400);
+  if (!["prepare_upload", "create_order", "verify_payment"].includes(String(body.action ?? ""))) return json({ error: "ACTION_NOT_SUPPORTED" }, 400);
 
   const handler = withSupabase({ auth: "user" }, async (_request, ctx) => {
     try {
@@ -91,6 +91,41 @@ Deno.serve(async (req) => {
       const admin = adminClient();
       let { data: order, error: orderError } = await admin.from("wedding_orders").select("id,payment_status,upload_locked").eq("customer_id", customerId).maybeSingle();
       if (orderError) throw new Error("ORDER_LOOKUP_FAILED");
+
+      if (body.action === "verify_payment") {
+        const gatewayOrderId = String(body.razorpayOrderId ?? "");
+        const paymentId = String(body.razorpayPaymentId ?? "");
+        const signature = String(body.razorpaySignature ?? "");
+        if (!/^order_[A-Za-z0-9]+$/.test(gatewayOrderId) || !/^pay_[A-Za-z0-9]+$/.test(paymentId) || !/^[a-f0-9]{64}$/i.test(signature)) {
+          return json({ error: "INVALID_PAYMENT_DETAILS" }, 400);
+        }
+        const cfg = config();
+        const expected = await hmacHex(cfg.keySecret, `${gatewayOrderId}|${paymentId}`);
+        if (!constantTimeEqual(signature.toLowerCase(), expected.toLowerCase())) return json({ error: "INVALID_PAYMENT_SIGNATURE" }, 401);
+        const paymentResponse = await fetch(`https://api.razorpay.com/v1/payments/${encodeURIComponent(paymentId)}`, {
+          headers: { "Authorization": "Basic " + btoa(cfg.keyId + ":" + cfg.keySecret) },
+        });
+        const payment = await paymentResponse.json();
+        if (!paymentResponse.ok || payment.order_id !== gatewayOrderId || payment.status !== "captured" || Number(payment.amount) !== 29000 || payment.currency !== "INR") {
+          return json({ error: "PAYMENT_NOT_CAPTURED_OR_AMOUNT_MISMATCH" }, 409);
+        }
+        const { data: tx, error: txLookupError } = await admin.from("payment_transactions")
+          .select("id,order_id,status").eq("gateway_order_id", gatewayOrderId)
+          .eq("customer_id", customerId).eq("gateway", "razorpay").maybeSingle();
+        if (txLookupError || !tx || tx.order_id !== order.id) return json({ error: "PAYMENT_ORDER_NOT_FOUND" }, 404);
+        if (order.payment_status === "paid") return json({ ok: true, verified: true, approved: true });
+        const { error: txUpdateError } = await admin.from("payment_transactions").update({
+          status: "verified", gateway_payment_id: paymentId, verified_at: new Date().toISOString(),
+          gateway_payload: { gateway: "razorpay", payment_id: paymentId, status: "captured" },
+        }).eq("id", tx.id);
+        if (txUpdateError) throw new Error("PAYMENT_RECORD_UPDATE_FAILED");
+        const { error: orderUpdateError } = await admin.from("wedding_orders").update({
+          payment_status: "pending_approval", workflow_status: "payment_pending_admin_approval",
+        }).eq("id", tx.order_id).eq("customer_id", customerId);
+        if (orderUpdateError) throw new Error("ORDER_PAYMENT_UPDATE_FAILED");
+        await admin.from("audit_events").insert({ actor_user_id: customerId, order_id: tx.order_id, event_type: "razorpay_payment_received_pending_admin_approval", event_data: { gateway: "razorpay", payment_id: paymentId, amount_paise: 29000 } });
+        return json({ ok: true, verified: true, approved: false, awaitingAdminApproval: true });
+      }
 
       if (body.action === "prepare_upload") {
         if (order?.upload_locked) return json({ error: "ACCOUNT_ALREADY_USED", note: "This account has completed its one-video cycle. Create a new account for another wedding." }, 409);
@@ -113,7 +148,8 @@ Deno.serve(async (req) => {
       if (!uploadedVideo || uploadedVideo.upload_status !== "uploaded") {
         return json({ error: "VIDEO_REQUIRED", note: "Upload and verify your wedding video before paying to share it." }, 409);
       }
-      if (order.payment_status === "paid") return json({ error: "ALREADY_PAID", note: "Payment is already verified. Create your private share link." }, 409);
+      if (order.payment_status === "pending_approval") return json({ error: "PAYMENT_PENDING_ADMIN_APPROVAL", note: "Your ₹290 Razorpay payment is received. Please wait for admin approval; do not pay again." }, 409);
+      if (order.payment_status === "paid") return json({ error: "ALREADY_PAID", note: "Payment is already approved. Create your private share link." }, 409);
       const cfg = config();
       // Reuse a recent pending gateway order so repeated taps cannot create multiple payable orders.
       const { data: pendingTx, error: pendingTxError } = await admin.from("payment_transactions")
