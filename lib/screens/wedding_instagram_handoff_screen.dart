@@ -25,16 +25,15 @@ class _WeddingInstagramHandoffScreenState extends State<WeddingInstagramHandoffS
   Widget build(BuildContext context)=>Scaffold(
     appBar:AppBar(title:const Text('Instagram Reels')),
     body:loading?const Center(child:CircularProgressIndicator()):ListView(padding:const EdgeInsets.all(16),children:[
-      const Chip(label:Text('Development Mode')),
-      const Text('Share an exported 9:16 reel to Instagram using Android’s share sheet. Direct in-app publishing is not enabled yet.'),
+      const Text('Choose an exported 9:16 wedding reel and send it to Instagram using Android’s share sheet. Select Instagram if it is installed, then finish the post inside Instagram.'),
       const SizedBox(height:12),
-      const Card(child:Padding(padding:EdgeInsets.all(16),child:Text('Direct publishing requires a Meta developer app, Instagram Business/Creator account authorization, approved publishing permissions and app review. Never enter your Instagram password here.'))),
+      const Card(child:Padding(padding:EdgeInsets.all(16),child:Text('This uses Instagram’s supported Android share flow. Automatic publishing from inside this app is separate and requires a Meta developer app, professional account authorization, approved publishing permissions and Meta app review. Never enter your Instagram password here.'))),
       if(reels.isEmpty)const Text('No exported reels found on this device. Create a 9:16 reel from a wedding project first.'),
       ...reels.map((file)=>Card(child:ListTile(
         leading:const Icon(Icons.video_library_outlined),
         title:Text(file.path.split('/').last),
         subtitle:Text('${(file.lengthSync()/1024/1024).toStringAsFixed(1)} MB'),
-        trailing:IconButton(icon:const Icon(Icons.share),onPressed:()=>Share.shareXFiles([XFile(file.path)],text:'Wedding Reel')),
+        trailing:IconButton(icon:const Icon(Icons.send_outlined),tooltip:'Share to Instagram',onPressed:()=>Share.shareXFiles([XFile(file.path)],text:'Wedding Reel')),
       ))),
     ]),
   );
