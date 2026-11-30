@@ -583,7 +583,7 @@ class _WeddingMultiTrackExportScreenState
                 leading: const Icon(Icons.drag_handle),
                 title: Text(clip.name, maxLines: 1, overflow: TextOverflow.ellipsis),
                 subtitle: Text('Clip ${index + 1} · trim ${settings['trimStartMs'] ?? 0}–${settings['trimEndMs'] ?? 'end'} ms · ${(settings['playbackSpeed'] as num?)?.toStringAsFixed(2) ?? '1.00'}×'),
-                trailing: Wrap(mainAxisSize: MainAxisSize.min, children: [
+                trailing: Row(mainAxisSize: MainAxisSize.min, children: [
                   IconButton(
                     tooltip: 'Edit clip trim and speed',
                     icon: const Icon(Icons.tune),
