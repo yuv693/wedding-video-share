@@ -39,7 +39,7 @@ class _WeddingQrMediaShareScreenState extends State<WeddingQrMediaShareScreen>{
    final rows=(d['shares'] as List? ?? const []).whereType<Map>().map((e)=>Map<String,dynamic>.from(e)).toList();
    final tokens=<String,String>{},pins=<String,String>{};
    for(final row in rows){final id=row['id'].toString();final t=await _secure.read(key:'qr_media_token_'+id);final p=await _secure.read(key:'qr_media_pin_'+id);if(t!=null)tokens[id]=t;if(p!=null)pins[id]=p;}
-   if(!mounted)return;setState(()=>{_shares=rows,_tokens..clear()..addAll(tokens),_pins..clear()..addAll(pins)});
+   if(!mounted)return;setState(() {_shares=rows;_tokens..clear()..addAll(tokens);_pins..clear()..addAll(pins);});
   }catch(e){if(mounted)setState(()=>_error='Load failed: '+e.toString());}
   finally{if(mounted)setState(()=>_loading=false);}
  }
@@ -62,7 +62,7 @@ class _WeddingQrMediaShareScreenState extends State<WeddingQrMediaShareScreen>{
   if(pick==null||pick.files.isEmpty)return;final file=pick.files.single,mime=_mime(pick.files.single.name);
   if(file.size<=0||file.size>_maxMediaBytes||!(mime.startsWith('image/')||mime.startsWith('video/'))){setState(()=>_error='Choose a valid photo or video up to 40 GB.');return;}
   final detail=await _details(title:file.name);if(detail==null)return;
-  setState(()=>{_busy=true,_error=null,_status='Preparing your Google Drive upload…'});
+  setState(() {_busy=true;_error=null;_status='Preparing your Google Drive upload…';});
   try{
    final start=await supabase.functions.invoke('wedding-qr-media',body:{'action':'create_upload','title':detail['title'],'filename':file.name,'mimeType':mime,'sizeBytes':file.size,'pin':detail['pin']});
    final data=_map(start.data);if(start.status!=200||data['ok']!=true)throw Exception(data['error']??'Could not prepare upload.');
