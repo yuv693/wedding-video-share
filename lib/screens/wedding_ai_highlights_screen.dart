@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:pro_video_editor/pro_video_editor.dart';
 import '../services/backend.dart';
+import '../services/editor_media_sync_service.dart';
 
 class WeddingAiHighlightsScreen extends StatefulWidget {
   const WeddingAiHighlightsScreen({super.key,required this.projectId,required this.projectTitle});
@@ -16,14 +17,32 @@ class _WeddingAiHighlightsScreenState extends State<WeddingAiHighlightsScreen>{
   List<Map<String,dynamic>> clips=[];
   List<Map<String,dynamic>> analysedClips=[];
   List<Map<String,dynamic>> moments=[];
+  String? editorProjectId;
+  final _mediaSync = EditorMediaSyncService();
   @override
   void initState(){super.initState();load();}
   Future<void> load()async{
     try{
-      final row=await supabase.from('wedding_editor_projects').select('timeline_json')
+      final row=await supabase.from('wedding_editor_projects').select('id,timeline_json')
         .eq('project_id',widget.projectId).order('updated_at',ascending:false).limit(1).maybeSingle();
+      editorProjectId=row?['id']?.toString();
       final t=row?['timeline_json'];
-      if(t is Map&&t['clips'] is List)clips=List<Map<String,dynamic>>.from((t['clips'] as List).whereType<Map>().map((e)=>Map<String,dynamic>.from(e)));
+      if(t is Map&&t['clips'] is List){
+        clips=List<Map<String,dynamic>>.from((t['clips'] as List).whereType<Map>().map((e)=>Map<String,dynamic>.from(e)));
+        if(editorProjectId!=null){
+          for(final clip in clips){
+            final path=clip['path']?.toString(),driveId=clip['driveFileId']?.toString();
+            if((path==null||!File(path).existsSync())&&driveId!=null&&driveId.isNotEmpty){
+              final restored=await _mediaSync.downloadFile(
+                editorProjectId:editorProjectId!,
+                fileId:driveId,
+                filename:clip['name']?.toString()??'Wedding clip.mp4',
+              );
+              clip['path']=restored.path;
+            }
+          }
+        }
+      }
     }catch(e){error='Could not load clips: $e';}
     finally{if(mounted)setState(()=>loading=false);}
   }
