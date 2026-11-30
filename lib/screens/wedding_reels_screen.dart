@@ -4,6 +4,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:pro_video_editor/pro_video_editor.dart';
 import 'package:share_plus/share_plus.dart';
 import '../services/backend.dart';
+import '../services/editor_media_sync_service.dart';
 
 class WeddingReelsScreen extends StatefulWidget {
   const WeddingReelsScreen({super.key, required this.projectId, required this.projectTitle});
@@ -16,7 +17,8 @@ class WeddingReelsScreen extends StatefulWidget {
 class _WeddingReelsScreenState extends State<WeddingReelsScreen> {
   bool loading = true, rendering = false;
   double progress = 0;
-  String? error, outputPath;
+  String? error, outputPath, backupWarning, editorProjectId;
+  final _mediaSync = EditorMediaSyncService();
   String preset = 'couple_entry';
   List<Map<String,dynamic>> clips = [];
   List<Map<String,dynamic>> tracks = [];
@@ -37,6 +39,7 @@ class _WeddingReelsScreenState extends State<WeddingReelsScreen> {
       final row = await supabase.from('wedding_editor_projects')
           .select('id,timeline_json').eq('project_id', widget.projectId)
           .order('updated_at', ascending: false).limit(1).maybeSingle();
+      editorProjectId = row?['id']?.toString();
       final timeline = row?['timeline_json'];
       if (timeline is Map) {
         clips = timeline['clips'] is List
@@ -45,6 +48,32 @@ class _WeddingReelsScreenState extends State<WeddingReelsScreen> {
         tracks = timeline['audioTracks'] is List
             ? List<Map<String,dynamic>>.from((timeline['audioTracks'] as List).whereType<Map>().map((e)=>Map<String,dynamic>.from(e)))
             : [];
+        if (editorProjectId != null) {
+          for (final clip in clips) {
+            final path = clip['path']?.toString();
+            final driveId = clip['driveFileId']?.toString();
+            if ((path == null || !File(path).existsSync()) && driveId != null && driveId.isNotEmpty) {
+              final restored = await _mediaSync.downloadFile(
+                editorProjectId: editorProjectId!,
+                fileId: driveId,
+                filename: clip['name']?.toString() ?? 'Wedding clip.mp4',
+              );
+              clip['path'] = restored.path;
+            }
+          }
+          for (final track in tracks) {
+            final path = track['path']?.toString();
+            final driveId = track['driveFileId']?.toString();
+            if ((path == null || !File(path).existsSync()) && driveId != null && driveId.isNotEmpty) {
+              final restored = await _mediaSync.downloadFile(
+                editorProjectId: editorProjectId!,
+                fileId: driveId,
+                filename: track['name']?.toString() ?? 'Wedding music.mp3',
+              );
+              track['path'] = restored.path;
+            }
+          }
+        }
       }
     } catch (e) { error = 'Could not load saved timeline: $e'; }
     finally { if (mounted) setState(()=>loading=false); }
@@ -102,17 +131,53 @@ class _WeddingReelsScreenState extends State<WeddingReelsScreen> {
       finally { await sub.cancel(); }
       if (!mounted) return;
       final user=supabase.auth.currentUser;
-      if(user!=null){
-        final projectRow=await supabase.from('wedding_projects').select('owner_customer_id').eq('id',widget.projectId).single();
-        final projectOwnerId=projectRow['owner_customer_id'].toString();
-        await supabase.from('wedding_reel_exports').insert({
-          'project_id':widget.projectId,'owner_customer_id':projectOwnerId,
-          'preset_key':preset,'aspect_ratio':'9:16',
-          'edit_settings_json':{'clipCount':available.length,'audioTrackCount':audio.length,'localExportName':output.split('/').last},
-          'status':'ready',
-        });
+      if (user == null) throw Exception('Please sign in again.');
+      final projectRow = await supabase.from('wedding_projects')
+          .select('owner_customer_id').eq('id', widget.projectId).single();
+      final projectOwnerId = projectRow['owner_customer_id'].toString();
+      String? driveFileId;
+      String? backupError;
+      if (editorProjectId != null) {
+        try {
+          final uploaded = await _mediaSync.uploadFile(
+            editorProjectId: editorProjectId!,
+            file: File(output),
+            filename: output.split('/').last,
+            mimeType: 'video/mp4',
+            mediaKind: 'video',
+          );
+          driveFileId = uploaded['fileId']?.toString();
+        } catch (e) {
+          backupError = 'Google Drive backup failed: $e';
+        }
+      } else {
+        backupError = 'No saved editor timeline was found; export is available only on this device.';
       }
-      setState(() { outputPath=output; progress=1; });
+      try {
+        await supabase.from('wedding_reel_exports').insert({
+          'project_id': widget.projectId,
+          'editor_project_id': editorProjectId,
+          'owner_customer_id': projectOwnerId,
+          'preset_key': preset,
+          'aspect_ratio': '9:16',
+          'export_drive_file_id': driveFileId,
+          'edit_settings_json': {
+            'clipCount': available.length,
+            'audioTrackCount': audio.length,
+            'localExportName': output.split('/').last,
+            'driveBackedUp': driveFileId != null,
+          },
+          'status': driveFileId != null ? 'ready' : 'failed',
+        });
+      } catch (e) {
+        backupError = 'Reel exported locally, but its cloud record could not be saved: $e';
+      }
+      if (!mounted) return;
+      setState(() {
+        outputPath = output;
+        backupWarning = backupError;
+        progress = 1;
+      });
     } catch(e) { if(mounted)setState(()=>error='Reel export failed: $e'); }
     finally { if(mounted)setState(()=>rendering=false); }
   }
@@ -134,6 +199,7 @@ class _WeddingReelsScreenState extends State<WeddingReelsScreen> {
       FilledButton.icon(onPressed:rendering?null:renderReel,icon:const Icon(Icons.movie_creation_outlined),label:Text(rendering?'Rendering…':'Render vertical reel')),
       if(rendering)LinearProgressIndicator(value:progress==0?null:progress),
       if(error!=null)Padding(padding:const EdgeInsets.only(top:12),child:Text(error!,style:const TextStyle(color:Colors.red))),
+      if(backupWarning!=null)Padding(padding:const EdgeInsets.only(top:10),child:Text(backupWarning!,style:const TextStyle(color:Colors.orange))),
       if(outputPath!=null)...[
         const SizedBox(height:16),
         const Text('Vertical reel exported successfully.'),
