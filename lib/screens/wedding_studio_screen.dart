@@ -112,6 +112,20 @@ class _WeddingStudioHubState extends State<WeddingStudioHub> {
                 label: const Text('Create wedding project'),
                 style: FilledButton.styleFrom(backgroundColor: burgundy),
               ),
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                onPressed: () => Navigator.of(context).push(MaterialPageRoute(
+                  builder: (_) => const WeddingVideoEditorScreen(
+                    projectTitle: 'Quick edit',
+                  ),
+                )),
+                icon: const Icon(Icons.video_file_outlined),
+                label: const Text('Open video from Gallery / Google Drive'),
+              ),
+              const Text(
+                'Choose a video from your phone Gallery or the Google Drive location shown by Android. It opens directly in the editor without creating a project or uploading it again.',
+                style: TextStyle(fontSize: 12),
+              ),
             ]),
           ),
         ),
