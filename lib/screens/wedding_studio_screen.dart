@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../services/backend.dart';
 import 'wedding_video_editor_screen.dart';
 import 'wedding_qr_album_screen.dart';
+import 'wedding_qr_media_share_screen.dart';
 import 'wedding_invitation_screen.dart';
 import 'photographer_studio_portal_screen.dart';
 import 'wedding_clip_timeline_screen.dart';
@@ -144,6 +145,17 @@ class _WeddingStudioHubState extends State<WeddingStudioHub> {
         const SizedBox(height: 16),
         const Text('More wedding tools', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
         const SizedBox(height: 8),
+        Card(
+          child: ListTile(
+            leading: const Icon(Icons.qr_code, color: Color(0xFF6F2438)),
+            title: const Text('QR Photo / Video Share'),
+            subtitle: const Text('Upload your own photo or video, protect it with a PIN, and share a QR image separately from the PIN'),
+            trailing: const Chip(label: Text('Free')),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const WeddingQrMediaShareScreen()),
+            ),
+          ),
+        ),
         Card(
           child: ListTile(
             leading: const Icon(Icons.qr_code_2, color: Color(0xFF6F2438)),
