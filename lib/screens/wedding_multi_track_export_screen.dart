@@ -11,7 +11,7 @@ import 'package:share_plus/share_plus.dart';
 import '../services/backend.dart';
 import '../services/editor_media_sync_service.dart';
 
-/// Experimental on-device render path for ordered clips and independent audio tracks.
+/// On-device render path for ordered clips and independent audio tracks.
 /// Source media remains on-device; only the finished export can be shared by the customer.
 class WeddingMultiTrackExportScreen extends StatefulWidget {
   const WeddingMultiTrackExportScreen({
@@ -487,14 +487,14 @@ class _WeddingMultiTrackExportScreenState
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Multi-track export beta')),
+      appBar: AppBar(title: const Text('Multi-track wedding editor')),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
           Text(widget.projectTitle, style: Theme.of(context).textTheme.titleLarge),
           const SizedBox(height: 8),
           const Text(
-            'Select clips in the order you want them joined, then add licensed or customer-owned music tracks. This beta renders all selected clips and mixes the selected audio tracks on the device.',
+            'Select clips in the order you want them joined, then add licensed or customer-owned music tracks. This editor joins the selected clips and mixes the selected audio tracks on the device.',
           ),
           const SizedBox(height: 16),
           OutlinedButton.icon(
