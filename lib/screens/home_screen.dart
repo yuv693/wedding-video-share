@@ -295,8 +295,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       setState(() => _status = 'Upload your wedding video first. Payment is needed only when you share it.');
       return;
     }
+    if (_order?['payment_status'] == 'pending_approval') {
+      setState(() => _status = 'Your ₹290 Razorpay payment has been received. Admin approval is pending. Please do not pay again.');
+      return;
+    }
     if (_order?['payment_status'] == 'paid') {
-      setState(() => _status = 'Your ₹290 payment is already verified. No second payment is needed.');
+      setState(() => _status = 'Your ₹290 payment is already approved. No second payment is needed.');
       return;
     }
     setState(() { _busy = true; _status = null; });
@@ -324,7 +328,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             throw Exception(verified['error']?.toString() ?? 'Server could not verify this payment yet.');
           }
           await _loadOrder();
-          if (mounted) setState(() => _status = '₹290 payment verified securely by Razorpay. Your private sharing is unlocked.');
+          if (mounted) setState(() => _status = verified['approved'] == true
+            ? '₹290 Razorpay payment approved. Your private sharing is ready.'
+            : '₹290 Razorpay payment received and verified. Waiting for admin approval. Do not pay again.');
         } catch (e) {
           if (mounted) setState(() => _status = 'Payment received by Razorpay; server verification is pending. Tap Refresh shortly. Do not pay again. ($e)');
         } finally {
@@ -514,6 +520,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   Future<void> _makeShareLink() async {
     if (_order == null || !_videos.any((v) => v['upload_status'] == 'uploaded' && v['deleted_at'] == null)) return;
+    if (_order?['payment_status'] == 'pending_approval') {
+      setState(() => _status = 'Your Razorpay payment is received. Admin approval is pending. Your private link and PIN will appear after approval.');
+      return;
+    }
     if (_order?['payment_status'] != 'paid') {
       await _startPayment();
       return;
