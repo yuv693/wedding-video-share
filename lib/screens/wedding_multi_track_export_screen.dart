@@ -204,7 +204,7 @@ class _WeddingMultiTrackExportScreenState
 
     Future<void> syncList(List<dynamic> items, bool audio) async {
       for (final raw in items) {
-        final item = Map<String, dynamic>.from(raw as Map);
+        final item = raw as Map<String, dynamic>;
         final driveId = item['driveFileId']?.toString();
         if (driveId != null && driveId.isNotEmpty) continue;
         final path = item['path']?.toString();
