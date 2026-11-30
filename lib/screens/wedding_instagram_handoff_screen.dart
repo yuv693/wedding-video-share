@@ -94,6 +94,11 @@ class _WeddingInstagramHandoffScreenState extends State<WeddingInstagramHandoffS
       if (!await reel.file.exists() || await reel.file.length() == 0) {
         throw Exception('The reel file is missing or empty. Refresh and try again.');
       }
+      final hasGalleryAccess = await Gal.hasAccess(toAlbum: true);
+      if (!hasGalleryAccess) {
+        final granted = await Gal.requestAccess(toAlbum: true);
+        if (!granted) throw Exception('Gallery permission was not granted.');
+      }
       await Gal.putVideo(reel.file.path, album: 'Wedding Video Share');
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
