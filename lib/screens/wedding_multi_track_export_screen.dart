@@ -415,6 +415,66 @@ class _WeddingMultiTrackExportScreenState
     }
   }
 
+  Future<void> _editClip(PlatformFile clip) async {
+    final path = clip.path;
+    if (path == null) return;
+    final current = Map<String, dynamic>.from(_clipSettings[path] ?? {
+      'trimStartMs': 0, 'trimEndMs': null, 'playbackSpeed': 1.0,
+    });
+    final trimStart = TextEditingController(text: '${current['trimStartMs'] ?? 0}');
+    final trimEnd = TextEditingController(text: '${current['trimEndMs'] ?? ''}');
+    double speed = (current['playbackSpeed'] as num?)?.toDouble() ?? 1.0;
+    final formKey = GlobalKey<FormState>();
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (context) => StatefulBuilder(builder: (context, setDialogState) => AlertDialog(
+        title: Text('Edit ${clip.name}'),
+        content: Form(
+          key: formKey,
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            _timeField(trimStart, 'Trim start (milliseconds)'),
+            _timeField(trimEnd, 'Trim end (milliseconds, optional)', optional: true),
+            const SizedBox(height: 8),
+            Text('Playback speed: ${speed.toStringAsFixed(2)}×'),
+            Slider(
+              value: speed.clamp(0.5, 2.0).toDouble(),
+              min: 0.5,
+              max: 2.0,
+              divisions: 15,
+              onChanged: (value) => setDialogState(() => speed = value),
+            ),
+            const Text('Use trim end greater than trim start. Leave trim end blank to use the full remaining clip.'),
+          ]),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () {
+            if (!formKey.currentState!.validate()) return;
+            final end = int.tryParse(trimEnd.text.trim());
+            if (end != null && end <= int.parse(trimStart.text)) {
+              ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Trim end must be greater than trim start.')));
+              return;
+            }
+            Navigator.pop(context, true);
+          }, child: const Text('Save')),
+        ],
+      )),
+    );
+    if (saved == true && mounted) {
+      setState(() {
+        _clipSettings[path] = {
+          ...current,
+          'trimStartMs': int.parse(trimStart.text),
+          'trimEndMs': trimEnd.text.trim().isEmpty ? null : int.parse(trimEnd.text),
+          'playbackSpeed': speed,
+        };
+        _outputPath = null;
+      });
+    }
+    trimStart.dispose();
+    trimEnd.dispose();
+  }
+
   Future<void> _editTrack(PlatformFile track) async {
     final path = track.path;
     if (path == null) return;
@@ -514,13 +574,33 @@ class _WeddingMultiTrackExportScreenState
                 _outputPath = null;
               });
             },
-            itemBuilder: (context, index) => ListTile(
-              key: ValueKey('clip-${_clips[index].path}'),
-              dense: true,
-              leading: const Icon(Icons.drag_handle),
-              title: Text(_clips[index].name, maxLines: 1, overflow: TextOverflow.ellipsis),
-              subtitle: Text('Clip ${index + 1} · drag to reorder'),
-            ),
+            itemBuilder: (context, index) {
+              final clip = _clips[index];
+              final settings = _clipSettings[clip.path] ?? const <String, dynamic>{};
+              return ListTile(
+                key: ValueKey('clip-${clip.path}'),
+                dense: true,
+                leading: const Icon(Icons.drag_handle),
+                title: Text(clip.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+                subtitle: Text('Clip ${index + 1} · trim ${settings['trimStartMs'] ?? 0}–${settings['trimEndMs'] ?? 'end'} ms · ${(settings['playbackSpeed'] as num?)?.toStringAsFixed(2) ?? '1.00'}×'),
+                trailing: Wrap(mainAxisSize: MainAxisSize.min, children: [
+                  IconButton(
+                    tooltip: 'Edit clip trim and speed',
+                    icon: const Icon(Icons.tune),
+                    onPressed: _working ? null : () => _editClip(clip),
+                  ),
+                  IconButton(
+                    tooltip: 'Remove clip',
+                    icon: const Icon(Icons.close),
+                    onPressed: _working ? null : () => setState(() {
+                      _clips.removeAt(index);
+                      _clipSettings.remove(clip.path);
+                      _outputPath = null;
+                    }),
+                  ),
+                ]),
+              );
+            },
           ),
           const SizedBox(height: 12),
           OutlinedButton.icon(
