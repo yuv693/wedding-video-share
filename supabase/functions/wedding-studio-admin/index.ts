@@ -61,8 +61,29 @@ Deno.serve(async(req:Request)=>{
   if(action==="payments"){
    const {data:rows,error}=await a.from("payment_transactions").select("id,order_id,customer_id,gateway,amount_paise,currency,status,verified_at,created_at").order("created_at",{ascending:false}).limit(200);
    if(error)throw Error("PAYMENT_LIST_FAILED");
-   const payments=await Promise.all((rows??[]).map(async(x:any)=>{const {data:u}=await a.auth.admin.getUserById(x.customer_id);return {...x,customerEmail:u.user?.email??"Customer"}}));
+   const orderIds=[...new Set((rows??[]).map((x:any)=>x.order_id).filter(Boolean))];
+   const {data:orders,error:orderError}=orderIds.length
+     ? await a.from("wedding_orders").select("id,payment_status,workflow_status").in("id",orderIds)
+     : {data:[],error:null};
+   if(orderError)throw Error("PAYMENT_ORDER_LOOKUP_FAILED");
+   const orderMap=new Map((orders??[]).map((o:any)=>[o.id,o]));
+   const payments=await Promise.all((rows??[]).map(async(x:any)=>{const {data:u}=await a.auth.admin.getUserById(x.customer_id);const order=orderMap.get(x.order_id);return {...x,customerEmail:u.user?.email??"Customer",orderPaymentStatus:order?.payment_status??"unknown",workflowStatus:order?.workflow_status??null}}));
    return json({ok:true,payments});
+  }
+  if(action==="approve_razorpay_payment"){
+   const paymentId=String(body.paymentId??"");
+   if(!/^[0-9a-f-]{36}$/i.test(paymentId))return json({error:"INVALID_PAYMENT_ID"},400);
+   const {data:tx,error:txError}=await a.from("payment_transactions").select("id,order_id,customer_id,gateway,status,amount_paise,currency,gateway_payment_id").eq("id",paymentId).maybeSingle();
+   if(txError||!tx)return json({error:"PAYMENT_NOT_FOUND"},404);
+   if(tx.gateway!=="razorpay"||tx.status!=="verified"||Number(tx.amount_paise)!==29000||tx.currency!=="INR"||!tx.gateway_payment_id)return json({error:"RAZORPAY_PAYMENT_NOT_VERIFIED"},409);
+   const {data:order,error:orderError}=await a.from("wedding_orders").select("id,payment_status,upload_locked").eq("id",tx.order_id).eq("customer_id",tx.customer_id).maybeSingle();
+   if(orderError||!order)return json({error:"ORDER_NOT_FOUND"},404);
+   if(order.payment_status==="paid")return json({ok:true,approved:true,alreadyApproved:true});
+   if(order.payment_status!=="pending_approval")return json({error:"ORDER_NOT_AWAITING_APPROVAL"},409);
+   const {error:updateError}=await a.from("wedding_orders").update({payment_status:"paid",workflow_status:"video_ready_to_share"}).eq("id",order.id).eq("customer_id",tx.customer_id).eq("payment_status","pending_approval");
+   if(updateError)throw Error("PAYMENT_APPROVAL_UPDATE_FAILED");
+   await a.from("audit_events").insert({actor_user_id:user.id,order_id:order.id,event_type:"razorpay_payment_admin_approved",event_data:{gateway:"razorpay",payment_id:tx.gateway_payment_id,amount_paise:29000}});
+   return json({ok:true,approved:true});
   }
   if(action==="audit"){
    const {data:rows,error}=await a.from("wedding_audit_events").select("id,actor_customer_id,project_id,event_type,details,created_at").order("created_at",{ascending:false}).limit(100);
