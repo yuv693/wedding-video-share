@@ -15,11 +15,11 @@ import 'wedding_multi_track_export_screen.dart';
 class WeddingVideoEditorScreen extends StatefulWidget {
   const WeddingVideoEditorScreen({
     super.key,
-    required this.projectId,
-    required this.projectTitle,
+    this.projectId,
+    this.projectTitle = 'Quick edit',
   });
 
-  final String projectId;
+  final String? projectId;
   final String projectTitle;
 
   @override
@@ -179,13 +179,15 @@ class _WeddingVideoEditorScreenState extends State<WeddingVideoEditorScreen> {
   }
 
   Future<void> _saveDraftMetadata() async {
+    // Quick edits intentionally do not create a project or cloud timeline.
+    if (widget.projectId == null) return;
     try {
       final user = supabase.auth.currentUser;
       if (user == null) return;
       final existing = await supabase
           .from('wedding_editor_projects')
           .select('id,timeline_json')
-          .eq('project_id', widget.projectId)
+          .eq('project_id', widget.projectId!)
           .order('updated_at', ascending: false)
           .limit(1)
           .maybeSingle();
@@ -208,7 +210,7 @@ class _WeddingVideoEditorScreenState extends State<WeddingVideoEditorScreen> {
         'exportNote': 'Local media paths are not uploaded. Re-select original files to edit again on this device.',
       });
       final payload = {
-        'project_id': widget.projectId,
+        'project_id': widget.projectId!,
         'owner_customer_id': user.id,
         'name': 'Wedding edit',
         'timeline_json': data,
@@ -236,7 +238,7 @@ class _WeddingVideoEditorScreenState extends State<WeddingVideoEditorScreen> {
     final totalMs = _duration.inMilliseconds.toDouble().clamp(1, double.infinity).toDouble();
     final player = _preview;
     return Scaffold(
-      appBar: AppBar(title: Text('Edit · ${widget.projectTitle}')),
+      appBar: AppBar(title: Text(widget.projectId == null ? 'Quick Video Edit' : 'Edit · ${widget.projectTitle}')),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
@@ -302,42 +304,44 @@ class _WeddingVideoEditorScreenState extends State<WeddingVideoEditorScreen> {
             Center(child: Text('${_speed.toStringAsFixed(2)}×  ·  0.5× slow motion to 2× fast')),
           ],
           const SizedBox(height: 12),
-          OutlinedButton.icon(
-            onPressed: _working ? null : () => Navigator.of(context).push(
-              MaterialPageRoute(
-                builder: (_) => WeddingClipTimelineScreen(
-                  projectId: widget.projectId,
-                  projectTitle: widget.projectTitle,
+          if (widget.projectId != null) ...[
+            OutlinedButton.icon(
+              onPressed: _working ? null : () => Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => WeddingClipTimelineScreen(
+                    projectId: widget.projectId!,
+                    projectTitle: widget.projectTitle,
+                  ),
                 ),
               ),
+              icon: const Icon(Icons.video_collection_outlined),
+              label: const Text('Manage multi-clip timeline'),
             ),
-            icon: const Icon(Icons.video_collection_outlined),
-            label: const Text('Manage multi-clip timeline'),
-          ),
-          OutlinedButton.icon(
-            onPressed: _working ? null : () => Navigator.of(context).push(
-              MaterialPageRoute(
-                builder: (_) => WeddingMultiTrackExportScreen(
-                  projectId: widget.projectId,
-                  projectTitle: widget.projectTitle,
+            OutlinedButton.icon(
+              onPressed: _working ? null : () => Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => WeddingMultiTrackExportScreen(
+                    projectId: widget.projectId!,
+                    projectTitle: widget.projectTitle,
+                  ),
                 ),
               ),
+              icon: const Icon(Icons.video_settings_outlined),
+              label: const Text('Open multi-clip + multi-track editor'),
             ),
-            icon: const Icon(Icons.video_settings_outlined),
-            label: const Text('Open multi-clip + multi-track editor'),
-          ),
-          OutlinedButton.icon(
-            onPressed: _working ? null : () => Navigator.of(context).push(
-              MaterialPageRoute(
-                builder: (_) => WeddingAudioTimelineScreen(
-                  projectId: widget.projectId,
-                  projectTitle: widget.projectTitle,
+            OutlinedButton.icon(
+              onPressed: _working ? null : () => Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => WeddingAudioTimelineScreen(
+                    projectId: widget.projectId!,
+                    projectTitle: widget.projectTitle,
+                  ),
                 ),
               ),
+              icon: const Icon(Icons.library_music_outlined),
+              label: const Text('Manage multiple music tracks'),
             ),
-            icon: const Icon(Icons.library_music_outlined),
-            label: const Text('Manage multiple music tracks'),
-          ),
+          ],
           OutlinedButton.icon(
             onPressed: _working || _videoPath == null ? null : _pickMusic,
             icon: const Icon(Icons.music_note),
