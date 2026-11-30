@@ -24,7 +24,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   final _uploadService = VideoUploadService();
   final _appLinks = AppLinks();
   Razorpay? _razorpay;
-  String? _manualPaymentStatus;
   StreamSubscription<Uri>? _linkSubscription;
   Timer? _statusRefreshTimer;
   bool _refreshing = false;
@@ -177,7 +176,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       await _loadOrder();
       await _loadQuota();
       await _loadNotifications();
-      await _loadManualPaymentStatus();
     } finally {
       _refreshing = false;
     }
@@ -293,21 +291,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _loadManualPaymentStatus() async {
-    try {
-      final response = await supabase.functions.invoke(
-        'manual-payments',
-        body: {'action': 'status'},
-      );
-      final data = _map(response.data);
-      if (response.status == 200 && mounted) {
-        setState(() => _manualPaymentStatus = data['status']?.toString());
-      }
-    } catch (_) {
-      // Keep the last known status; the next refresh can retry.
-    }
-  }
-
   Future<void> _startRazorpayPayment() async {
     if (!_videos.any((v) => v['upload_status'] == 'uploaded' && v['deleted_at'] == null) || _order == null) {
       setState(() => _status = 'Upload your wedding video first. Payment is needed only when you share it.');
@@ -315,10 +298,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     }
     if (_order?['payment_status'] == 'paid') {
       setState(() => _status = 'Your ₹290 payment is already verified. No second payment is needed.');
-      return;
-    }
-    if (_manualPaymentStatus == 'pending') {
-      setState(() => _status = 'Your Paytm/UPI payment request is already pending verification. Please do not pay again.');
       return;
     }
     setState(() { _busy = true; _status = null; });
@@ -382,130 +361,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _startPayment() async {
-    final choice = await showDialog<String>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Choose payment method'),
-        content: const Text('Pay the one-time ₹290 Wedding Video Share fee. Please do not pay twice.'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, 'cancel'), child: const Text('Cancel')),
-          OutlinedButton(onPressed: () => Navigator.pop(ctx, 'paytm'), child: const Text('Paytm QR / UPI')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, 'razorpay'), child: const Text('Razorpay')),
-        ],
-      ),
-    );
-    if (!mounted) return;
-    if (choice == 'razorpay') await _startRazorpayPayment();
-    if (choice == 'paytm') await _startPaytmPayment();
-  }
-
-  Future<void> _startPaytmPayment() async {
-    if (!_videos.any((v) => v['upload_status'] == 'uploaded' && v['deleted_at'] == null) || _order == null) {
-      setState(() => _status = 'Upload your wedding video first. Payment is needed only when you share it.');
-      return;
-    }
-    if (_order?['payment_status'] == 'paid') {
-      setState(() => _status = 'Your ₹290 payment is already verified. No second payment is needed.');
-      return;
-    }
-    if (_manualPaymentStatus == 'pending') {
-      setState(() => _status = 'Your ₹290 payment request is already submitted and waiting for manual verification. Please do not pay again.');
-      return;
-    }
-
-    const upiId = 'paytm.s4ow732@pty';
-    const payeeName = 'Kausharbanu Yunus Malek';
-    final upiUri = Uri(
-      scheme: 'upi',
-      host: 'pay',
-      queryParameters: {
-        'pa': upiId,
-        'pn': payeeName,
-        'am': '290.00',
-        'cu': 'INR',
-        'tn': 'Wedding Video Share',
-      },
-    );
-
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Pay ₹290 by Paytm QR / UPI'),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Text('Scan this QR using Paytm, Google Pay, PhonePe or another UPI app.'),
-              const SizedBox(height: 12),
-              QrImageView(data: upiUri.toString(), size: 220),
-              const SizedBox(height: 8),
-              const Text(payeeName, style: TextStyle(fontWeight: FontWeight.w700)),
-              const SelectableText(upiId),
-              TextButton.icon(
-                onPressed: () => Clipboard.setData(const ClipboardData(text: upiId)),
-                icon: const Icon(Icons.copy),
-                label: const Text('Copy UPI ID'),
-              ),
-              OutlinedButton.icon(
-                onPressed: () async {
-                  final launched = await launchUrl(upiUri, mode: LaunchMode.externalApplication);
-                  if (!launched && mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('No UPI app opened. Please scan the QR instead.')),
-                    );
-                  }
-                },
-                icon: const Icon(Icons.account_balance_wallet_outlined),
-                label: const Text('Open UPI app'),
-              ),
-              const SizedBox(height: 8),
-              const Text(
-                'After paying exactly ₹290, return here and tap “I have paid”. The payment is manually checked before video sharing is unlocked.',
-                style: TextStyle(fontSize: 12, color: Colors.black54),
-              ),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(dialogContext, true),
-            child: const Text('I have paid'),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true || !mounted) return;
-
-    setState(() { _busy = true; _status = null; });
-    try {
-      final response = await supabase.functions.invoke(
-        'manual-payments',
-        body: {'action': 'submit'},
-      );
-      final data = _map(response.data);
-      if (response.status != 200 || data['ok'] != true) {
-        throw Exception(data['note']?.toString() ?? data['error']?.toString() ?? 'Could not submit payment confirmation.');
-      }
-      if (data['status'] == 'verified') {
-        await _loadOrder();
-        if (mounted) setState(() => _status = 'Your ₹290 payment is already verified. No second payment is needed.');
-      } else {
-        if (mounted) setState(() {
-          _manualPaymentStatus = 'pending';
-          _status = '₹290 payment confirmation submitted. Waiting for admin verification; do not pay again.';
-        });
-      }
-    } catch (e) {
-      if (mounted) setState(() => _status = 'Payment confirmation: $e');
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
+  Future<void> _startPayment() => _startRazorpayPayment();
 
   Future<void> _loadPendingUploads() async {
     try {
@@ -1010,15 +866,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                           style: FilledButton.styleFrom(backgroundColor: burgundy),
                         ),
                       ),
-                      const SizedBox(height: 8),
-                      SizedBox(
-                        width: double.infinity,
-                        child: OutlinedButton.icon(
-                          onPressed: _busy || _uploading ? null : _startPaytmPayment,
-                          icon: const Icon(Icons.qr_code_rounded),
-                          label: const Text('Pay ₹290 with Paytm QR / UPI'),
-                        ),
-                      ),
+
                     ]
                     else
                       OutlinedButton.icon(
