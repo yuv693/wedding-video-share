@@ -109,6 +109,7 @@ class _WeddingAiHighlightsScreenState extends State<WeddingAiHighlightsScreen>{
         selected.add({
           'id':'ai-$jobId-$i','name':'${source['name']} • ${m['label']}',
           'path':path,'sizeBytes':source['sizeBytes']??File(path).lengthSync(),
+          if (source['driveFileId'] != null) 'driveFileId': source['driveFileId'],
           'trimStartMs':start,'trimEndMs':end,'playbackSpeed':1.0,
           'aiReason':m['reason'],'aiLabel':m['label'],
         });
