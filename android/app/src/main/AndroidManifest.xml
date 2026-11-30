@@ -4,7 +4,8 @@
     <application
         android:label="Wedding Video Share"
         android:name="${applicationName}"
-        android:icon="@drawable/wedding_icon">
+        android:icon="@drawable/wedding_icon"
+        android:requestLegacyExternalStorage="true">
         <activity
             android:name=".MainActivity"
             android:exported="true"
