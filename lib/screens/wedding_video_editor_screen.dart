@@ -324,7 +324,7 @@ class _WeddingVideoEditorScreenState extends State<WeddingVideoEditorScreen> {
               ),
             ),
             icon: const Icon(Icons.video_settings_outlined),
-            label: const Text('Try multi-clip + multi-track export beta'),
+            label: const Text('Open multi-clip + multi-track editor'),
           ),
           OutlinedButton.icon(
             onPressed: _working ? null : () => Navigator.of(context).push(
@@ -387,7 +387,7 @@ class _WeddingVideoEditorScreenState extends State<WeddingVideoEditorScreen> {
           const SizedBox(height: 16),
           const Card(child: ListTile(
             leading: Icon(Icons.info_outline),
-            title: Text('Current editor beta limits'),
+            title: Text('Single-clip editor limits'),
             subtitle: Text('This build supports one video source, trim, speed and one replacement music file. Multi-clip timelines, timed song changes, multiple simultaneous tracks, transitions, text, filters and Reels presets still need implementation.'),
           )),
           const Card(child: ListTile(
