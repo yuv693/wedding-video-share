@@ -173,7 +173,6 @@ class _WeddingStudioAdminScreenState extends State<WeddingStudioAdminScreen> {
                   ))
                 : TabBarView(children: [
                     ListView(padding: const EdgeInsets.all(16), children: [
-                      const Chip(label: Text('Development Mode • Admin only')),
                       const Text('Payment notifications', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
                       if (paymentNotifications.isEmpty)
                         const Card(child: ListTile(
