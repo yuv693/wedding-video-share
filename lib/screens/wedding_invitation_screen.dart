@@ -22,7 +22,7 @@ class _WeddingInvitationScreenState extends State<WeddingInvitationScreen>{
       final user=supabase.auth.currentUser;
       if(user==null) throw Exception('Please sign in again.');
       final p=await supabase.from('wedding_projects').select('id,title').eq('owner_customer_id',user.id).order('created_at',ascending:false);
-      final rows=await supabase.from('digital_wedding_invitations').select('id,project_id,title,template_key,event_details,rsvp_enabled,published_at,public_slug,created_at').order('created_at',ascending:false);
+      final rows=await supabase.from('digital_wedding_invitations').select('id,project_id,title,template_key,event_details,rsvp_enabled,published_at,public_slug,created_at').eq('owner_customer_id',user.id).order('created_at',ascending:false);
       if(!mounted)return;
       setState(() { projects=List<Map<String,dynamic>>.from(p); invitations=List<Map<String,dynamic>>.from(rows); });
     }catch(e){error='Could not load invitations: $e';}
@@ -57,7 +57,7 @@ class _WeddingInvitationScreenState extends State<WeddingInvitationScreen>{
   }
 
   List<Map<String, String>> _parseExtraFunctions(String value) {
-    return value.split('\\n').map((line) => line.trim()).where((line) => line.isNotEmpty).take(11).map((line) {
+    return value.split('\n').map((line) => line.trim()).where((line) => line.isNotEmpty).take(11).map((line) {
       final parts = line.split('|').map((part) => part.trim()).toList();
       return <String, String>{
         'name': parts.isNotEmpty ? parts[0] : '',
@@ -157,7 +157,7 @@ class _WeddingInvitationScreenState extends State<WeddingInvitationScreen>{
     final hosts = TextEditingController(text: details['family_hosts']?.toString() ?? '');
     final message = TextEditingController(text: details['custom_message']?.toString() ?? '');
     final optionalWording = TextEditingController(text: details['optional_religious_wording']?.toString() ?? '');
-    final extraFunctions = TextEditingController(text: ((details['functions'] is List ? (details['functions'] as List).skip(1) : const []).whereType<Map>().map((e) => [e['name'],e['date_time'],e['venue'],e['address']].map((v) => v?.toString() ?? '').join(' | ')).join('\\n')));
+    final extraFunctions = TextEditingController(text: ((details['functions'] is List ? (details['functions'] as List).skip(1) : const []).whereType<Map>().map((e) => [e['name'],e['date_time'],e['venue'],e['address']].map((v) => v?.toString() ?? '').join(' | ')).join('\n')));
     final musicUrl = TextEditingController(text: details['music_url']?.toString() ?? '');
     final photoUrl = TextEditingController(text: details['photo_url']?.toString() ?? '');
     String language = details['language']?.toString() ?? 'gu';
@@ -271,7 +271,7 @@ class _WeddingInvitationScreenState extends State<WeddingInvitationScreen>{
             'rsvp_contact': contact.text.trim(),
           },
           'updated_at': DateTime.now().toIso8601String(),
-        }).eq('id', row['id']);
+        }).eq('id', row['id']).eq('owner_customer_id', supabase.auth.currentUser!.id);
         await load();
       } catch (e) {
         if (mounted) setState(() => error = 'Could not update invitation: $e');
@@ -363,13 +363,13 @@ class _WeddingInvitationScreenState extends State<WeddingInvitationScreen>{
   }
 
   Future<void> toggleRsvp(Map<String,dynamic> row,bool value)async{
-    try{await supabase.from('digital_wedding_invitations').update({'rsvp_enabled':value,'updated_at':DateTime.now().toIso8601String()}).eq('id',row['id']);await load();}
+    try{await supabase.from('digital_wedding_invitations').update({'rsvp_enabled':value,'updated_at':DateTime.now().toIso8601String()}).eq('id',row['id']).eq('owner_customer_id',supabase.auth.currentUser!.id);await load();}
     catch(e){if(mounted)setState(()=>error='Could not update RSVP: $e');}
   }
   Future<void> deleteDraft(Map<String,dynamic> row)async{
     final ok=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(title:const Text('Delete invitation draft?'),content:const Text('This only deletes this invitation draft; wedding photos and videos are untouched.'),actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('Cancel')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('Delete'))]));
     if(ok!=true)return;
-    try{await supabase.from('digital_wedding_invitations').delete().eq('id',row['id']);await load();}
+    try{await supabase.from('digital_wedding_invitations').delete().eq('id',row['id']).eq('owner_customer_id',supabase.auth.currentUser!.id);await load();}
     catch(e){if(mounted)setState(()=>error='Delete failed: $e');}
   }
   @override
