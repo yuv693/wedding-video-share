@@ -53,10 +53,12 @@ Deno.serve(async (req) => {
         if (tx.status !== "verified") {
           const { error: txUpdateError } = await admin.from("payment_transactions").update({ status: "verified", gateway_payment_id: paymentId, verified_at: new Date().toISOString(), gateway_payload: { event: event.event, payment_id: paymentId } }).eq("id", tx.id);
           if (txUpdateError) return json({ error: "PAYMENT_RECORD_UPDATE_FAILED" }, 500);
-          const { error: orderUpdateError } = await admin.from("wedding_orders").update({ payment_status: "pending_approval", workflow_status: "payment_pending_admin_approval" }).eq("id", tx.order_id).eq("customer_id", tx.customer_id);
-          if (orderUpdateError) return json({ error: "ORDER_PAYMENT_UPDATE_FAILED" }, 500);
           await admin.from("audit_events").insert({ actor_user_id: tx.customer_id, order_id: tx.order_id, event_type: "payment_verified", event_data: { gateway: "razorpay", payment_id: paymentId, amount_paise: 29000 } });
         }
+        const { error: orderUpdateError } = await admin.from("wedding_orders").update({
+          payment_status: "pending_approval", workflow_status: "payment_pending_admin_approval"
+        }).eq("id", tx.order_id).eq("customer_id", tx.customer_id).neq("payment_status", "paid");
+        if (orderUpdateError) return json({ error: "ORDER_PAYMENT_UPDATE_FAILED" }, 500);
         return json({ ok: true, received: true });
       }
       if (event.event === "payment.failed") {
