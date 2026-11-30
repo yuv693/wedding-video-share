@@ -121,8 +121,7 @@ class _WeddingReelsScreenState extends State<WeddingReelsScreen> {
   Widget build(BuildContext context)=>Scaffold(
     appBar:AppBar(title:const Text('Wedding Reels • 9:16')),
     body:loading?const Center(child:CircularProgressIndicator()):ListView(padding:const EdgeInsets.all(16),children:[
-      const Chip(label:Text('Development Mode')),
-      const Text('Create a vertical 9:16 MP4 from your saved clip and music timeline. Source files stay in the app-private working folder; originals are unchanged.'),
+      const Text('Create a vertical 9:16 MP4 from your saved clip and music timeline. The export is stored on this device; source files remain unchanged.'),
       const SizedBox(height:12),
       DropdownButtonFormField<String>(
         initialValue:preset,
