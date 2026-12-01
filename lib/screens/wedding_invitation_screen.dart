@@ -1,6 +1,10 @@
 import 'dart:io';
+import 'dart:ui' as ui;
 
 import 'package:file_picker/file_picker.dart';
+import 'package:http/http.dart' as http;
+import 'package:path_provider/path_provider.dart';
+import 'package:pro_video_editor/pro_video_editor.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:flutter/material.dart';
 import 'package:share_plus/share_plus.dart';
@@ -112,6 +116,199 @@ class _WeddingInvitationScreenState extends State<WeddingInvitationScreen>{
         'address': parts.length > 3 ? parts[3] : '',
       };
     }).toList();
+  }
+
+  Future<Uint8List> _buildInvitationSlide({
+    required int slide,
+    required Map<String, dynamic> details,
+    required String title,
+    required Color accent,
+    required Color paper,
+    ui.Image? couplePhoto,
+  }) async {
+    const width = 1080.0;
+    const height = 1920.0;
+    final recorder = ui.PictureRecorder();
+    final canvas = Canvas(recorder, const Rect.fromLTWH(0, 0, width, height));
+    final backgroundPaint = Paint()..shader = ui.Gradient.linear(
+      const Offset(0, 0), const Offset(width, height),
+      [paper, Color.lerp(paper, accent, 0.12)!],
+    );
+    canvas.drawRect(const Rect.fromLTWH(0, 0, width, height), backgroundPaint);
+    final border = Paint()..color = accent.withOpacity(0.65)..style = PaintingStyle.stroke..strokeWidth = 5;
+    canvas.drawRRect(RRect.fromRectAndRadius(const Rect.fromLTWH(38, 38, width - 76, height - 76), const Radius.circular(42)), border);
+    canvas.drawRRect(RRect.fromRectAndRadius(const Rect.fromLTWH(58, 58, width - 116, height - 116), const Radius.circular(34)), border..strokeWidth = 2);
+
+    void drawText(String value, double top, double maxWidth, TextStyle style, {int maxLines = 3}) {
+      if (value.trim().isEmpty) return;
+      final painter = TextPainter(
+        text: TextSpan(text: value, style: style),
+        textDirection: ui.TextDirection.ltr,
+        textAlign: TextAlign.center,
+        maxLines: maxLines,
+        ellipsis: '…',
+      )..layout(maxWidth: maxWidth);
+      painter.paint(canvas, Offset((width - painter.width) / 2, top));
+    }
+
+    final bride = (details['bride'] ?? '').toString();
+    final groom = (details['groom'] ?? '').toString();
+    final couple = [bride, groom].where((v) => v.trim().isNotEmpty).join('  &  ');
+    final function = (details['function_name'] ?? '').toString();
+    final date = (details['date_time'] ?? '').toString();
+    final venue = (details['venue'] ?? '').toString();
+    final address = (details['address'] ?? '').toString();
+    final hosts = (details['family_hosts'] ?? '').toString();
+    final message = (details['custom_message'] ?? '').toString();
+    final wording = (details['optional_religious_wording'] ?? '').toString();
+    final community = (details['community'] ?? '').toString();
+
+    drawText(community.isEmpty ? 'YOU ARE INVITED' : community.toUpperCase(), 170, 900,
+      TextStyle(fontSize: 32, letterSpacing: 8, color: accent, fontWeight: FontWeight.w600));
+    drawText(switch (slide) {
+      0 => title,
+      1 => 'THE CELEBRATION',
+      2 => 'SAVE THE DATE',
+      3 => 'THE VENUE',
+      4 => 'WITH LOVE',
+      _ => 'JOIN US',
+    }, 280, 900, TextStyle(fontSize: 54, color: accent, fontWeight: FontWeight.w700));
+
+    if (slide == 0 && couplePhoto != null) {
+      final src = Rect.fromLTWH(0, 0, couplePhoto.width.toDouble(), couplePhoto.height.toDouble());
+      final target = Rect.fromLTWH(150, 470, 780, 720);
+      final imageRatio = couplePhoto.width / couplePhoto.height;
+      final targetRatio = target.width / target.height;
+      final crop = imageRatio > targetRatio
+          ? Rect.fromLTWH((couplePhoto.width - couplePhoto.height * targetRatio) / 2, 0, couplePhoto.height * targetRatio, couplePhoto.height.toDouble())
+          : Rect.fromLTWH(0, (couplePhoto.height - couplePhoto.width / targetRatio) / 2, couplePhoto.width.toDouble(), couplePhoto.width / targetRatio);
+      canvas.save();
+      canvas.clipRRect(RRect.fromRectAndRadius(target, const Radius.circular(38)));
+      canvas.drawImageRect(couplePhoto, crop, target, Paint()..filterQuality = FilterQuality.high);
+      canvas.restore();
+      drawText(couple.isEmpty ? title : couple, 1260, 900, TextStyle(fontSize: 62, color: accent, fontWeight: FontWeight.w700), maxLines: 2);
+      drawText(function, 1390, 850, TextStyle(fontSize: 38, color: const Color(0xFF55464A)));
+    } else {
+      drawText(couple, 540, 900, TextStyle(fontSize: 66, color: accent, fontWeight: FontWeight.w700), maxLines: 3);
+      drawText(switch (slide) {
+        1 => function,
+        2 => date,
+        3 => venue,
+        4 => hosts,
+        _ => 'We would be delighted by your presence',
+      }, 780, 850, TextStyle(fontSize: 54, color: const Color(0xFF55464A), height: 1.35), maxLines: 4);
+      drawText(switch (slide) {
+        1 => date,
+        2 => function,
+        3 => address,
+        4 => wording.isNotEmpty ? wording : message,
+        _ => [date, venue].where((v) => v.trim().isNotEmpty).join('\n'),
+      }, 1080, 850, TextStyle(fontSize: 38, color: const Color(0xFF55464A), height: 1.5), maxLines: 6);
+    }
+    drawText(switch (slide) {
+      0 => 'A NEW BEGINNING',
+      1 => 'A DAY TO REMEMBER',
+      2 => 'MARK YOUR CALENDAR',
+      3 => 'WE LOOK FORWARD TO WELCOMING YOU',
+      4 => message,
+      _ => 'Your blessings mean the world to us',
+    }, 1580, 850, TextStyle(fontSize: 32, color: accent, height: 1.4), maxLines: 4);
+    final picture = recorder.endRecording();
+    final image = await picture.toImage(width.toInt(), height.toInt());
+    final data = await image.toByteData(format: ui.ImageByteFormat.png);
+    final bytes = data!.buffer.asUint8List();
+    image.dispose();
+    return bytes;
+  }
+
+  Future<void> generateInvitationVideo(Map<String, dynamic> row) async {
+    if (saving) return;
+    setState(() { saving = true; error = null; });
+    ui.Image? couplePhoto;
+    try {
+      final details = row['event_details'] is Map
+          ? Map<String, dynamic>.from(row['event_details'] as Map)
+          : <String, dynamic>{};
+      final photoUrl = (details['photo_url'] ?? '').toString();
+      if (photoUrl.isNotEmpty) {
+        final response = await http.get(Uri.parse(photoUrl)).timeout(const Duration(seconds: 25));
+        if (response.statusCode != 200) throw Exception('Could not download the selected invitation photo.');
+        final codec = await ui.instantiateImageCodec(response.bodyBytes);
+        couplePhoto = (await codec.getNextFrame()).image;
+        codec.dispose();
+      }
+      final template = (row['template_key'] ?? '').toString();
+      final palette = switch (template) {
+        'muslim_nikah' || 'muslim_walima' => (const Color(0xFF17634F), const Color(0xFFFFF9E9)),
+        'christian_classic' => (const Color(0xFF405D7A), const Color(0xFFF5F7FB)),
+        'jain_traditional' => (const Color(0xFF8B4B27), const Color(0xFFFFF8ED)),
+        'buddhist_traditional' => (const Color(0xFF8B5B20), const Color(0xFFFFF8E8)),
+        'parsi_traditional' => (const Color(0xFF7B3E3E), const Color(0xFFFFF6F2)),
+        'custom_minimal' => (const Color(0xFF46535D), const Color(0xFFF7F8F8)),
+        _ => (const Color(0xFF8A4058), const Color(0xFFFFF8F3)),
+      };
+      final directory = await getApplicationDocumentsDirectory();
+      final stamp = DateTime.now().millisecondsSinceEpoch;
+      final frames = <StopMotionFrame>[];
+      for (var i = 0; i < 6; i++) {
+        final bytes = await _buildInvitationSlide(
+          slide: i,
+          details: details,
+          title: (row['title'] ?? 'Wedding Invitation').toString(),
+          accent: palette.$1,
+          paper: palette.$2,
+          couplePhoto: couplePhoto,
+        );
+        final frameFile = File('${directory.path}/invitation-${stamp}-${i + 1}.png');
+        await frameFile.writeAsBytes(bytes, flush: true);
+        frames.add(StopMotionFrame(
+          image: EditorLayerImage.file(frameFile),
+          duration: const Duration(seconds: 8),
+        ));
+      }
+      final slideshowPath = '${directory.path}/invitation-${stamp}-slides.mp4';
+      await ProVideoEditor.instance.renderStopMotionToFile(
+        slideshowPath,
+        StopMotionRenderData(
+          frames: frames,
+          frameRate: 12,
+          fit: StopMotionFit.contain,
+          resolution: const Size(1080, 1920),
+        ),
+      );
+
+      var finalPath = slideshowPath;
+      final musicUrl = (details['music_url'] ?? '').toString().trim();
+      if (musicUrl.isNotEmpty) {
+        final uri = Uri.tryParse(musicUrl);
+        if (uri == null || uri.scheme != 'https') throw Exception('Music URL must be a secure HTTPS link.');
+        final musicResponse = await http.get(uri).timeout(const Duration(seconds: 40));
+        if (musicResponse.statusCode != 200 || musicResponse.bodyBytes.length > 20 * 1024 * 1024) {
+          throw Exception('Music download failed or the audio file exceeds 20 MB.');
+        }
+        final musicPath = '${directory.path}/invitation-${stamp}-music';
+        await File(musicPath).writeAsBytes(musicResponse.bodyBytes, flush: true);
+        finalPath = '${directory.path}/invitation-${stamp}-final.mp4';
+        await ProVideoEditor.instance.renderVideoToFile(
+          finalPath,
+          VideoRenderData(
+            videoSegments: [VideoSegment(video: EditorVideo.file(File(slideshowPath)))],
+            audioTracks: [VideoAudioTrack(path: musicPath, volume: 0.85)],
+            outputFormat: VideoOutputFormat.mp4,
+          ),
+        );
+      }
+      await Share.shareXFiles(
+        [XFile(finalPath)],
+        text: 'Wedding invitation video • ${row['title'] ?? 'Wedding Invitation'}',
+      );
+      if (mounted) setState(() => error = null);
+    } catch (e) {
+      if (mounted) setState(() => error = 'Invitation video could not be created: $e');
+    } finally {
+      couplePhoto?.dispose();
+      if (mounted) setState(() => saving = false);
+    }
   }
 
   Future<void> createInvitation() async{
@@ -440,7 +637,7 @@ class _WeddingInvitationScreenState extends State<WeddingInvitationScreen>{
     appBar:AppBar(title:const Text('Digital Wedding Invitations')),
     body:loading?const Center(child:CircularProgressIndicator()):ListView(padding:const EdgeInsets.all(16),children:[
       const Chip(label:Text('Free feature')),
-      const Text('Create a separate invitation for each function. Choose a community design, enter names, function, date, venue and address, then publish and share. No feature charge.'),
+      const Text('Create a separate invitation for each function. Add couple photo and details, then create a 48-second vertical MP4 invitation. Instagram references are saved separately and are not automatically copied or analysed.'),
       const SizedBox(height:12),
       FilledButton.icon(onPressed:saving?null:createInvitation,icon:const Icon(Icons.add),label:Text(saving?'Saving…':'Create invitation draft')),
       if(error!=null)Text(error!,style:const TextStyle(color:Colors.red)),
@@ -451,7 +648,8 @@ class _WeddingInvitationScreenState extends State<WeddingInvitationScreen>{
           Text(row['title'].toString(),style:Theme.of(context).textTheme.titleMedium),
           Text('Community: ${details['community'] ?? 'Custom'} • Design: ${row['template_key']}'),
           if ((details['reference_video_url'] ?? '').toString().isNotEmpty) const Text('Instagram inspiration link saved • Reference only; no automatic download or video generation.'),
-          if ((details['reference_video_path'] ?? '').toString().isNotEmpty) const Text('Private reference video uploaded'),
+          if ((details['reference_video_path'] ?? '').toString().isNotEmpty) const Text('Private reference video uploaded • saved for reference, not automatically analysed'),
+          OutlinedButton.icon(onPressed: saving ? null : () => generateInvitationVideo(row), icon: const Icon(Icons.movie_creation_outlined), label: const Text('Create 48-second invitation MP4')),
           if ((details['function_name'] ?? '').toString().isNotEmpty) Text('Function: ${details['function_name']}'),
           if((details['bride']??'').toString().isNotEmpty||(details['groom']??'').toString().isNotEmpty)Text('${details['bride']??''} & ${details['groom']??''}'),
           if((details['date_time']??'').toString().isNotEmpty)Text('Date: ${details['date_time']}'),
