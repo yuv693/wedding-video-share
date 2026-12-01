@@ -85,8 +85,18 @@ jobs:
           app_text = app.read_text()
           if "com.google.gms.google-services" not in app_text:
               app_text = app_text.replace("plugins {", 'plugins {\n    id("com.google.gms.google-services")', 1)
-              app.write_text(app_text)
-          print("Admin manifest, callback, icon and Firebase Gradle plugin configured.")
+          if "isCoreLibraryDesugaringEnabled" not in app_text:
+              if "compileOptions {" in app_text:
+                  app_text = app_text.replace("compileOptions {", "compileOptions {\n        isCoreLibraryDesugaringEnabled = true", 1)
+              else:
+                  app_text = app_text.replace("android {", "android {\n    compileOptions {\n        sourceCompatibility = JavaVersion.VERSION_17\n        targetCompatibility = JavaVersion.VERSION_17\n        isCoreLibraryDesugaringEnabled = true\n    }", 1)
+          if "coreLibraryDesugaring(" not in app_text:
+              if "dependencies {" in app_text:
+                  app_text = app_text.replace("dependencies {", 'dependencies {\n    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")', 1)
+              else:
+                  app_text += '\n\ndependencies {\n    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")\n}\n'
+          app.write_text(app_text)
+          print("Admin manifest, callback, icon, Firebase and core-library desugaring configured.")
           PY
 
       - name: Build and analyze Admin app
