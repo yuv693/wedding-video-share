@@ -75,7 +75,7 @@ Deno.serve(async(req:Request)=>{
    return json({ok:true,projects});
   }
   if(action==="payments"){
-   const {data:rows,error}=await a.from("payment_transactions").select("id,order_id,customer_id,gateway,amount_paise,currency,status,verified_at,created_at").order("created_at",{ascending:false}).limit(200);
+   const {data:rows,error}=await a.from("payment_transactions").select("id,order_id,customer_id,gateway,gateway_order_id,gateway_payment_id,amount_paise,currency,status,verified_at,created_at").order("created_at",{ascending:false}).limit(200);
    if(error)throw Error("PAYMENT_LIST_FAILED");
    const orderIds=[...new Set((rows??[]).map((x:any)=>x.order_id).filter(Boolean))];
    const {data:orders,error:orderError}=orderIds.length
