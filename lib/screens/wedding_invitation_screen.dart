@@ -405,6 +405,7 @@ class _WeddingInvitationScreenState extends State<WeddingInvitationScreen>{
         return Card(child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
           Text(row['title'].toString(),style:Theme.of(context).textTheme.titleMedium),
           Text('Community: ${details['community'] ?? 'Custom'} • Design: ${row['template_key']}'),
+          if ((details['reference_video_url'] ?? '').toString().isNotEmpty) const Text('Instagram inspiration link saved • Reference only; no automatic download or video generation.'),
           if ((details['function_name'] ?? '').toString().isNotEmpty) Text('Function: ${details['function_name']}'),
           if((details['bride']??'').toString().isNotEmpty||(details['groom']??'').toString().isNotEmpty)Text('${details['bride']??''} & ${details['groom']??''}'),
           if((details['date_time']??'').toString().isNotEmpty)Text('Date: ${details['date_time']}'),
