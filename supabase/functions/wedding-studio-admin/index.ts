@@ -43,14 +43,30 @@ Deno.serve(async(req:Request)=>{
     ["invitations","digital_wedding_invitations"],["highlights","wedding_ai_highlight_jobs"],["reels","wedding_reel_exports"]
    ] as const;
    const counts=await Promise.all(specs.map(async([key,table])=>{const {count,error}=await a.from(table).select("id",{count:"exact",head:true});if(error)throw Error("DASHBOARD_QUERY_FAILED");return [key,count??0]}));
-   const [{count:orders,error:oe},{data:txs,error:te},{count:activeAlbums,error:ae}] = await Promise.all([
+   const [
+    {count:orders,error:oe},{data:txs,error:te},{count:activeAlbums,error:ae},
+    {count:videos,error:ve},{count:activeShares,error:se},{count:allShares,error:ase},
+    {count:downloadAttempts,error:de},{count:completedDownloads,error:dce},
+    {data:userPage,error:ue}
+   ] = await Promise.all([
     a.from("wedding_orders").select("id",{count:"exact",head:true}),
-    a.from("payment_transactions").select("amount_paise,status").order("created_at",{ascending:false}).limit(5000),
-    a.from("wedding_albums").select("id",{count:"exact",head:true}).is("revoked_at",null)
+    a.from("payment_transactions").select("amount_paise,status,gateway").order("created_at",{ascending:false}).limit(5000),
+    a.from("wedding_albums").select("id",{count:"exact",head:true}).is("revoked_at",null),
+    a.from("wedding_videos").select("id",{count:"exact",head:true}).is("deleted_at",null),
+    a.from("share_links").select("id",{count:"exact",head:true}).eq("is_active",true).is("revoked_at",null),
+    a.from("share_links").select("id",{count:"exact",head:true}),
+    a.from("receiver_downloads").select("id",{count:"exact",head:true}),
+    a.from("receiver_downloads").select("id",{count:"exact",head:true}).eq("status","completed").eq("transfer_verified",true),
+    a.auth.admin.listUsers({page:1,perPage:1000})
    ]);
-   if(oe||te||ae)throw Error("BILLING_QUERY_FAILED");
+   if(oe||te||ae||ve||se||ase||de||dce||ue)throw Error("DASHBOARD_METRICS_QUERY_FAILED");
    const verified=(txs??[]).filter((x:any)=>x.status==="verified");
-   return json({ok:true,mode:"development",modules:Object.fromEntries(counts),billing:{orders:orders??0,verifiedPayments:verified.length,pendingPayments:(txs??[]).filter((x:any)=>x.status==="pending").length,revenuePaise:verified.reduce((s:number,x:any)=>s+Number(x.amount_paise??0),0)},activeAlbums:activeAlbums??0});
+   const razorpayVerified=verified.filter((x:any)=>x.gateway==="razorpay");
+   return json({ok:true,mode:"development",modules:Object.fromEntries(counts),
+    usage:{registeredUsers:userPage?.users?.length??0,uploadedVideos:videos??0,activePrivateShareLinks:activeShares??0,totalShareLinks:allShares??0,downloadAttempts:downloadAttempts??0,completedVerifiedDownloads:completedDownloads??0},
+    billing:{orders:orders??0,verifiedPayments:verified.length,pendingPayments:(txs??[]).filter((x:any)=>x.status==="pending").length,revenuePaise:verified.reduce((s:number,x:any)=>s+Number(x.amount_paise??0),0),razorpayVerifiedPayments:razorpayVerified.length,razorpayRevenuePaise:razorpayVerified.reduce((s:number,x:any)=>s+Number(x.amount_paise??0),0)},
+    installDiagnostics:{trackingEnabled:false,reportedIssues:null,note:"Install failures before first app launch are not currently collected."},
+    activeAlbums:activeAlbums??0});
   }
   if(action==="projects"){
    const {data:rows,error}=await a.from("wedding_projects").select("id,owner_customer_id,title,status,event_date,created_at,updated_at").order("created_at",{ascending:false}).limit(100);
