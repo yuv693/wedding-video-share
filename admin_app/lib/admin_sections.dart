@@ -20,7 +20,7 @@ class _AdminSectionPageState extends State<AdminSectionPage> {
   final searchController = TextEditingController();
 
   String get action => switch (widget.section) {
-    'history' => 'history',
+    'history' => 'payments',
     'customers' => 'customers',
     'videos' => 'videos',
     _ => 'dashboard',
@@ -42,8 +42,11 @@ class _AdminSectionPageState extends State<AdminSectionPage> {
     if (widget.section == 'profile' || loading) return;
     setState(() { loading = true; error = ''; });
     try {
+      final endpoint = (widget.section == 'dashboard' || widget.section == 'history')
+          ? 'wedding-studio-admin'
+          : 'manual-payment-admin';
       final response = await Supabase.instance.client.functions.invoke(
-        'manual-payment-admin',
+        endpoint,
         body: {'action': action, if (query != null) 'search': query},
       );
       final data = response.data as Map;
@@ -57,6 +60,9 @@ class _AdminSectionPageState extends State<AdminSectionPage> {
         } else {
           final key = widget.section == 'history' ? 'payments' : widget.section;
           rows = List<dynamic>.from(data[key] as List? ?? []);
+          if (widget.section == 'history') {
+            rows = rows.where((item) => item is Map && item['gateway'] == 'razorpay').toList();
+          }
         }
       });
     } catch (e) {
