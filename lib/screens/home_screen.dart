@@ -296,7 +296,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       return;
     }
     if (_order?['payment_status'] == 'pending_approval') {
-      setState(() => _status = 'Your ₹290 Razorpay payment has been received. Admin approval is pending. Please do not pay again.');
+      setState(() => _status = 'Your earlier payment needs automatic status reconciliation. Please refresh or contact support; do not pay again.');
       return;
     }
     if (_order?['payment_status'] == 'paid') {
@@ -330,7 +330,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           await _loadOrder();
           if (mounted) setState(() => _status = verified['approved'] == true
             ? '₹290 Razorpay payment approved. Your private sharing is ready.'
-            : '₹290 Razorpay payment received and verified. Waiting for admin approval. Do not pay again.');
+            : '₹290 Razorpay payment verified by the server. Your sharing is being prepared.');
         } catch (e) {
           if (mounted) setState(() => _status = 'Payment received by Razorpay; server verification is pending. Tap Refresh shortly. Do not pay again. ($e)');
         } finally {
@@ -521,7 +521,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   Future<void> _makeShareLink() async {
     if (_order == null || !_videos.any((v) => v['upload_status'] == 'uploaded' && v['deleted_at'] == null)) return;
     if (_order?['payment_status'] == 'pending_approval') {
-      setState(() => _status = 'Your Razorpay payment is received. Admin approval is pending. Your private link and PIN will appear after approval.');
+      setState(() => _status = 'Your payment status is still being reconciled. Refresh shortly; do not pay again.');
       return;
     }
     if (_order?['payment_status'] != 'paid') {
