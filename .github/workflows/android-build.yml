@@ -66,7 +66,7 @@ jobs:
                   </intent-filter>
           '''
           if 'android:scheme="weddingvideoshare"' not in s:
-              s = s.replace("</activity>", intent + "\\n        </activity>")
+              s = s.replace("</activity>", intent + "\n        </activity>")
               p.write_text(s)
           PY
 
@@ -217,9 +217,9 @@ jobs:
           if n == 0:
               s = s.replace("<application", '<application android:icon="@drawable/wedding_icon"', 1)
           if "android.permission.INTERNET" not in s:
-              s = s.replace("<application", '    <uses-permission android:name="android.permission.INTERNET" />\\n    <application', 1)
+              s = s.replace("<application", '    <uses-permission android:name="android.permission.INTERNET" />\n    <application', 1)
           if "android.permission.POST_NOTIFICATIONS" not in s:
-              s = s.replace("<application", '    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />\\n    <application', 1)
+              s = s.replace("<application", '    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />\n    <application', 1)
           if "weddingvideoshareadmin" not in s:
               intent = """
                   <intent-filter>
@@ -229,7 +229,7 @@ jobs:
                       <data android:scheme="weddingvideoshareadmin" android:host="login-callback" />
                   </intent-filter>
               """
-              s = s.replace("</activity>", intent + "\\n        </activity>", 1)
+              s = s.replace("</activity>", intent + "\n        </activity>", 1)
           p.write_text(s)
           print("Admin manifest configured.")
           PY
@@ -240,13 +240,13 @@ jobs:
           if not settings.exists() or not app.exists():
               raise SystemExit("Expected Kotlin Gradle files were not generated.")
           s = settings.read_text()
-          plugin = '    id("com.google.gms.google-services") version "4.4.4" apply false\\n'
+          plugin = '    id("com.google.gms.google-services") version "4.4.4" apply false\n'
           if "com.google.gms.google-services" not in s:
-              s = s.replace("plugins {\\n", "plugins {\\n" + plugin, 1)
+              s = s.replace("plugins {\n", "plugins {\n" + plugin, 1)
               settings.write_text(s)
           a = app.read_text()
           if "com.google.gms.google-services" not in a:
-              a = a.replace("plugins {\\n", 'plugins {\\n    id("com.google.gms.google-services")\\n', 1)
+              a = a.replace("plugins {\n", 'plugins {\n    id("com.google.gms.google-services")\n', 1)
               app.write_text(a)
           PY
 
