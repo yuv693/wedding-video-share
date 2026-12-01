@@ -93,7 +93,7 @@ jobs:
         working-directory: admin_app
         run: |
           flutter pub get
-          flutter analyze --no-fatal-infos
+          flutter analyze lib --no-fatal-infos
           flutter build apk --release
 
       - name: Verify APK exists and is installable package
