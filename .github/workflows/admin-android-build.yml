@@ -2,7 +2,7 @@ name: Admin Android APK
 # Re-run after adding the expanded owner console screens.
 "on":
   push:
-    branches: [main]
+    branches: [main, feature/unified-wedding-share-free-modules]
     paths:
       - 'admin_app/**'
       - '.github/workflows/admin-android-build.yml'
