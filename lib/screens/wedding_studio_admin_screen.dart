@@ -57,7 +57,7 @@ class _WeddingStudioAdminScreenState extends State<WeddingStudioAdminScreen> {
       setState(() {
         dashboard = results[0];
         projects = List<Map<String, dynamic>>.from(results[1]['projects'] ?? []);
-        payments = List<Map<String, dynamic>>.from(results[2]['payments'] ?? []);
+        payments = List<Map<String, dynamic>>.from((results[2]['payments'] as List? ?? []).where((p) => p is Map && p['gateway'] == 'razorpay'));
         tickets = List<Map<String, dynamic>>.from(results[3]['tickets'] ?? []);
         storage = List<Map<String, dynamic>>.from(results[4]['storage'] ?? []);
         events = List<Map<String, dynamic>>.from(results[5]['events'] ?? []);
