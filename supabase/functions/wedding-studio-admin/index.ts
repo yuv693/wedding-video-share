@@ -101,6 +101,22 @@ Deno.serve(async(req:Request)=>{
    const tickets=await Promise.all((rows??[]).map(async(x:any)=>{const {data:u}=await a.auth.admin.getUserById(x.owner_customer_id);return {...x,customerEmail:u.user?.email??"Customer"}}));
    return json({ok:true,tickets});
   }
+  if(action==="remove_video_from_app"){
+   const id=String(body.videoId??"");
+   if(!/^[0-9a-f-]{36}$/i.test(id))return json({error:"INVALID_VIDEO_ID"},400);
+   const {data:video,error:videoError}=await a.from("wedding_videos").select("id,order_id,deleted_at,upload_status").eq("id",id).maybeSingle();
+   if(videoError)throw Error("VIDEO_LOOKUP_FAILED");
+   if(!video)return json({error:"VIDEO_NOT_FOUND"},404);
+   if(video.deleted_at)return json({ok:true,alreadyRemoved:true});
+   const now=new Date().toISOString();
+   const {error:updateError}=await a.from("wedding_videos").update({upload_status:"deleted",deleted_at:now,storage_path:null,google_drive_file_id:null,updated_at:now}).eq("id",id).is("deleted_at",null);
+   if(updateError)throw Error("VIDEO_REMOVE_FAILED");
+   const {error:shareError}=await a.from("share_links").update({is_active:false,revoked_at:now}).eq("order_id",video.order_id).eq("is_active",true);
+   if(shareError)throw Error("VIDEO_SHARE_REVOCATION_FAILED");
+   const {error:auditError}=await a.from("wedding_audit_events").insert({event_type:"admin_video_removed_from_app",details:{video_id:id,order_id:video.order_id,external_drive_file_deleted:false,share_links_revoked:true}});
+   if(auditError)throw Error("VIDEO_AUDIT_FAILED");
+   return json({ok:true,externalDriveFileDeleted:false,shareLinksRevoked:true});
+  }
   if(action==="support_update"){
    const id=String(body.ticketId??""),status=String(body.status??""),responseText=String(body.adminResponse??"").slice(0,3000);
    if(!/^[0-9a-f-]{36}$/i.test(id)||!["open","in_progress","resolved"].includes(status))return json({error:"INVALID_SUPPORT_UPDATE"},400);
