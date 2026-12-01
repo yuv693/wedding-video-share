@@ -16,7 +16,7 @@ final FlutterLocalNotificationsPlugin localNotifications = FlutterLocalNotificat
 const AndroidNotificationChannel paymentChannel = AndroidNotificationChannel(
   'payment_requests',
   'Payment Requests',
-  description: 'Alerts when a customer submits a wedding video payment request.',
+  description: 'Alerts for confirmed Wedding Video Share payments.',
   importance: Importance.max,
   playSound: true,
 );
@@ -37,7 +37,7 @@ Future<void> initializePushNotifications() async {
     final notification = message.notification;
     await localNotifications.show(
       id: message.hashCode,
-      title: notification?.title ?? 'New payment request',
+      title: notification?.title ?? 'Wedding payment update',
       body: notification?.body ?? 'A customer has submitted a payment request.',
       notificationDetails: NotificationDetails(
         android: AndroidNotificationDetails(
@@ -262,10 +262,12 @@ class _ConsolePageState extends State<ConsolePage> with WidgetsBindingObserver {
     _loadingRequests = true;
     if (!quiet && mounted) setState(() => busy = true);
     try {
-      final r = await Supabase.instance.client.functions.invoke('manual-payment-admin', body: {'action': 'list'});
+      final r = await Supabase.instance.client.functions.invoke('wedding-studio-admin', body: {'action': 'payments'});
       final d = r.data as Map;
-      if (r.status != 200 || d['error'] != null) throw Exception(d['error'] ?? 'Unable to load');
-      final latest = (d['payments'] as List? ?? []).toList();
+      if (r.status != 200 || d['error'] != null) throw Exception(d['error'] ?? 'Unable to load Razorpay payments');
+      final latest = (d['payments'] as List? ?? [])
+          .where((item) => item is Map && item['gateway'] == 'razorpay')
+          .toList();
       final latestIds = latest.map((item) => item['id']?.toString() ?? '').where((id) => id.isNotEmpty).toSet();
       final newIds = _hasInitialRequestSnapshot ? latestIds.difference(_knownPaymentIds) : <String>{};
       _knownPaymentIds
@@ -279,7 +281,7 @@ class _ConsolePageState extends State<ConsolePage> with WidgetsBindingObserver {
         unawaited(HapticFeedback.vibrate());
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('${newIds.length} new payment request${newIds.length == 1 ? '' : 's'} received'), duration: const Duration(seconds: 6)),
+            SnackBar(content: Text('${newIds.length} new Razorpay payment update${newIds.length == 1 ? '' : 's'} received'), duration: const Duration(seconds: 6)),
           );
         }
       }
@@ -314,44 +316,15 @@ class _ConsolePageState extends State<ConsolePage> with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
-  Future<void> decide(dynamic item, String action) async {
-    if (action == 'approve') {
-      final yes = await showDialog<bool>(context: context, builder: (c) => AlertDialog(
-        title: const Text('Confirm approval'),
-        content: const Text('Only continue after checking the customer payment in your UPI app.'),
-        actions: [TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')), FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('YES'))],
-      ));
-      if (yes != true) return;
-    }
-    try {
-      final r = await Supabase.instance.client.functions.invoke('manual-payment-admin', body: {'action': action, 'payment_id': item['id']});
-      final d = r.data as Map;
-      if (r.status != 200 || d['error'] != null) throw Exception(d['error'] ?? 'Request failed');
-      if (action == 'approve' && d['shareUrl'] != null) {
-        final shareUrl = d['shareUrl'].toString();
-        final pin = d['downloadPin'].toString();
-        await showDialog<void>(context: context, builder: (c) => AlertDialog(
-          title: const Text('Video link ready'),
-          content: SelectableText('Link:\n' + shareUrl + '\n\nPIN: ' + pin + '\n\nThis link and PIN are now in the customer app.'),
-          actions: [TextButton(onPressed: () => Navigator.pop(c), child: const Text('Close'))],
-        ));
-      }
-      await load();
-    } catch (e) { setState(() => status = e.toString()); }
-  }
-
   Widget pendingBody() => RefreshIndicator(onRefresh: load, child: ListView(padding: const EdgeInsets.all(16), children: [
     if (status.isNotEmpty) Text(status),
     if (busy) const Center(child: CircularProgressIndicator()),
-    if (!busy && items.isEmpty) const Text('No pending payment requests.'),
+    if (!busy && items.isEmpty) const Text('No Razorpay payment records found.'),
     for (final item in items) Card(child: ListTile(
-      title: Text('₹' + (((item['amount_paise'] as num?)?.toInt() ?? 0) ~/ 100).toString()),
-      subtitle: Text((item['customer_email']?.toString() ?? 'Customer') + '\\n' + (item['created_at']?.toString() ?? '')),
+      title: Text('₹' + (((item['amount_paise'] as num?)?.toInt() ?? 0) / 100).toStringAsFixed(2)),
+      subtitle: Text('${item['customerEmail'] ?? 'Customer'} • Razorpay • ${item['created_at'] ?? ''}\nPayment ID: ${item['gateway_payment_id'] ?? 'Awaiting capture'}'),
       isThreeLine: true,
-      trailing: Wrap(children: [
-        IconButton(tooltip: 'Approve', onPressed: busy ? null : () => decide(item, 'approve'), icon: const Icon(Icons.check_circle, color: Colors.green)),
-        IconButton(tooltip: 'Reject', onPressed: busy ? null : () => decide(item, 'reject'), icon: const Icon(Icons.cancel_outlined, color: Colors.red)),
-      ]),
+      trailing: Chip(label: Text(item['status']?.toString() ?? 'unknown')),
     )),
   ]));
 
@@ -368,7 +341,7 @@ class _ConsolePageState extends State<ConsolePage> with WidgetsBindingObserver {
         bottom: const TabBar(
           isScrollable: true,
           tabs: [
-            Tab(icon: Icon(Icons.payments_outlined), text: 'Pending'),
+            Tab(icon: Icon(Icons.payments_outlined), text: 'Razorpay'),
             Tab(icon: Icon(Icons.receipt_long), text: 'History'),
             Tab(icon: Icon(Icons.dashboard_outlined), text: 'Sales'),
             Tab(icon: Icon(Icons.people_outline), text: 'Customers'),
