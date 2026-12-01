@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import '../services/backend.dart';
 
@@ -10,6 +11,8 @@ class WeddingStudioAdminScreen extends StatefulWidget {
 class _WeddingStudioAdminScreenState extends State<WeddingStudioAdminScreen> {
   bool loading = true;
   String? error;
+  Timer? _refreshTimer;
+  DateTime? _lastUpdated;
   Map<String, dynamic> dashboard = {};
   List<Map<String, dynamic>> projects = [];
   List<Map<String, dynamic>> payments = [];
@@ -33,10 +36,19 @@ class _WeddingStudioAdminScreenState extends State<WeddingStudioAdminScreen> {
   void initState() {
     super.initState();
     load();
+    _refreshTimer = Timer.periodic(const Duration(seconds: 60), (_) {
+      if (mounted && !loading) load(showLoading: false);
+    });
   }
 
-  Future<void> load() async {
-    setState(() { loading = true; error = null; });
+  @override
+  void dispose() {
+    _refreshTimer?.cancel();
+    super.dispose();
+  }
+
+  Future<void> load({bool showLoading = true}) async {
+    if (showLoading) setState(() { loading = true; error = null; });
     try {
       final results = await Future.wait([
         _call('dashboard'), _call('projects'), _call('payments'), _call('support'), _call('storage'), _call('audit'),
@@ -49,11 +61,13 @@ class _WeddingStudioAdminScreenState extends State<WeddingStudioAdminScreen> {
         tickets = List<Map<String, dynamic>>.from(results[3]['tickets'] ?? []);
         storage = List<Map<String, dynamic>>.from(results[4]['storage'] ?? []);
         events = List<Map<String, dynamic>>.from(results[5]['events'] ?? []);
+        _lastUpdated = DateTime.now();
+        error = null;
       });
     } catch (e) {
-      if (mounted) setState(() => error = 'Admin access or data unavailable: $e');
+      if (mounted && dashboard.isEmpty) setState(() => error = 'Admin access or data unavailable: $e');
     } finally {
-      if (mounted) setState(() => loading = false);
+      if (mounted && showLoading) setState(() => loading = false);
     }
   }
 
@@ -208,6 +222,12 @@ class _WeddingStudioAdminScreenState extends State<WeddingStudioAdminScreen> {
                   ))
                 : TabBarView(children: [
                     ListView(padding: const EdgeInsets.all(16), children: [
+                      if (_lastUpdated != null)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 10),
+                          child: Text('Auto-updates every 60 seconds • Last updated ${TimeOfDay.fromDateTime(_lastUpdated!).format(context)}',
+                            style: Theme.of(context).textTheme.bodySmall),
+                        ),
                       const Text('App and sharing activity', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
                       Card(child: Column(children: [
                         ListTile(leading: const Icon(Icons.people_outline), title: const Text('Registered accounts'), trailing: Text('${usage['registeredUsers'] ?? 0}')),
