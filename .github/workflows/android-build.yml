@@ -90,7 +90,8 @@ jobs:
       # Generated Android files are build inputs only. Do not commit or push
       # from a pull-request workflow: that can conflict with main and bypass review.
 
-      - name: Configure Play Store release signing when secrets are available
+      - name: Configure permanent release signing key
+        id: signing-key
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
@@ -105,13 +106,21 @@ jobs:
           keyAlias=$ANDROID_KEY_ALIAS
           storeFile=upload-keystore.jks
           EOF
-            echo "Play Store release signing configured."
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+            echo "Permanent release signing configured."
           else
-            echo "Release keystore secrets are not configured; this build will use the development signing key."
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "WARNING: no permanent signing key configured; APK is test-only and must not replace the customer release."
           fi
 
       - name: Build installable Android APK
         run: flutter build apk --release
+
+      - name: Verify APK signing certificate
+        if: steps.signing-key.outputs.configured == 'true'
+        run: |
+          APK_SIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n 1)
+          "$APK_SIGNER" verify --print-certs build/app/outputs/flutter-apk/app-release.apk
 
       - name: Upload installable APK
         uses: actions/upload-artifact@v4
@@ -134,7 +143,7 @@ jobs:
             adb shell pidof com.weddingvideoshare.app
 
       - name: Publish direct-install Customer APK on GitHub Releases
-        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/feature/unified-wedding-share-free-modules'
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/feature/unified-wedding-share-free-modules' && steps.signing-key.outputs.configured == 'true'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: customer-feature-latest
