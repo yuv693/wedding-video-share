@@ -48,15 +48,16 @@ Deno.serve(async (req) => {
         const gatewayOrderId = payment?.order_id;
         const paymentId = payment?.id;
         if (typeof gatewayOrderId !== "string" || typeof paymentId !== "string" || Number(payment.amount) !== 29000 || payment.currency !== "INR") return json({ error: "INVALID_PAYMENT_EVENT" }, 400);
-        const { data: tx, error } = await admin.from("payment_transactions").select("id,order_id,customer_id,status").eq("gateway_order_id", gatewayOrderId).maybeSingle();
+        const { data: tx, error } = await admin.from("payment_transactions").select("id,order_id,customer_id,status,gateway,amount_paise,currency").eq("gateway_order_id", gatewayOrderId).eq("gateway", "razorpay").maybeSingle();
         if (error || !tx) return json({ error: "PAYMENT_ORDER_NOT_FOUND" }, 404);
+        if (tx.gateway !== "razorpay" || Number(tx.amount_paise) !== 29000 || tx.currency !== "INR") return json({ error: "PAYMENT_TRANSACTION_MISMATCH" }, 409);
         if (tx.status !== "verified") {
           const { error: txUpdateError } = await admin.from("payment_transactions").update({ status: "verified", gateway_payment_id: paymentId, verified_at: new Date().toISOString(), gateway_payload: { event: event.event, payment_id: paymentId } }).eq("id", tx.id);
           if (txUpdateError) return json({ error: "PAYMENT_RECORD_UPDATE_FAILED" }, 500);
-          await admin.from("audit_events").insert({ actor_user_id: tx.customer_id, order_id: tx.order_id, event_type: "payment_verified", event_data: { gateway: "razorpay", payment_id: paymentId, amount_paise: 29000 } });
+          await admin.from("audit_events").insert({ actor_user_id: tx.customer_id, order_id: tx.order_id, event_type: "razorpay_payment_auto_approved", event_data: { gateway: "razorpay", payment_id: paymentId, amount_paise: 29000 } });
         }
         const { error: orderUpdateError } = await admin.from("wedding_orders").update({
-          payment_status: "pending_approval", workflow_status: "payment_pending_admin_approval"
+          payment_status: "paid", workflow_status: "video_ready_to_share"
         }).eq("id", tx.order_id).eq("customer_id", tx.customer_id).neq("payment_status", "paid");
         if (orderUpdateError) return json({ error: "ORDER_PAYMENT_UPDATE_FAILED" }, 500);
         return json({ ok: true, received: true });
@@ -122,11 +123,11 @@ Deno.serve(async (req) => {
         }).eq("id", tx.id);
         if (txUpdateError) throw new Error("PAYMENT_RECORD_UPDATE_FAILED");
         const { error: orderUpdateError } = await admin.from("wedding_orders").update({
-          payment_status: "pending_approval", workflow_status: "payment_pending_admin_approval",
+          payment_status: "paid", workflow_status: "video_ready_to_share",
         }).eq("id", tx.order_id).eq("customer_id", customerId);
         if (orderUpdateError) throw new Error("ORDER_PAYMENT_UPDATE_FAILED");
-        await admin.from("audit_events").insert({ actor_user_id: customerId, order_id: tx.order_id, event_type: "razorpay_payment_received_pending_admin_approval", event_data: { gateway: "razorpay", payment_id: paymentId, amount_paise: 29000 } });
-        return json({ ok: true, verified: true, approved: false, awaitingAdminApproval: true });
+        await admin.from("audit_events").insert({ actor_user_id: customerId, order_id: tx.order_id, event_type: "razorpay_payment_auto_approved", event_data: { gateway: "razorpay", payment_id: paymentId, amount_paise: 29000 } });
+        return json({ ok: true, verified: true, approved: true, awaitingAdminApproval: false, sharingReady: true });
       }
 
       if (body.action === "prepare_upload") {
@@ -150,7 +151,7 @@ Deno.serve(async (req) => {
       if (!uploadedVideo || uploadedVideo.upload_status !== "uploaded") {
         return json({ error: "VIDEO_REQUIRED", note: "Upload and verify your wedding video before paying to share it." }, 409);
       }
-      if (order.payment_status === "pending_approval") return json({ error: "PAYMENT_PENDING_ADMIN_APPROVAL", note: "Your ₹290 Razorpay payment is received. Please wait for admin approval; do not pay again." }, 409);
+      if (order.payment_status === "pending_approval") return json({ error: "PAYMENT_STATUS_REQUIRES_RECONCILIATION", note: "A previous payment is awaiting automatic reconciliation. Please do not pay again." }, 409);
       if (order.payment_status === "paid") return json({ error: "ALREADY_PAID", note: "Payment is already approved. Create your private share link." }, 409);
       const cfg = config();
       // Reuse a recent pending gateway order so repeated taps cannot create multiple payable orders.
