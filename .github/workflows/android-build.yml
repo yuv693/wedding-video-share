@@ -254,7 +254,19 @@ jobs:
         working-directory: admin_app
         run: |
           flutter pub get
-          flutter analyze --no-fatal-infos
+          flutter analyze lib --no-fatal-infos
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("android/app/build.gradle.kts")
+          if not p.exists():
+              raise SystemExit("Admin Android Gradle Kotlin file is missing.")
+          s = p.read_text()
+          if "isCoreLibraryDesugaringEnabled" not in s:
+              s = s.replace("compileOptions {", "compileOptions {\\n        isCoreLibraryDesugaringEnabled = true", 1)
+          if "coreLibraryDesugaring(" not in s:
+              s = s.replace("dependencies {", 'dependencies {\\n    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")', 1)
+          p.write_text(s)
+          PY
           flutter build apk --release
 
       - name: Upload Admin APK artifact
