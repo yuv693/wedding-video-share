@@ -99,7 +99,25 @@ jobs:
           ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
         run: |
           if [ -n "$ANDROID_KEYSTORE_BASE64" ] && [ -n "$ANDROID_KEY_ALIAS" ] && [ -n "$ANDROID_KEY_PASSWORD" ] && [ -n "$ANDROID_STORE_PASSWORD" ]; then
-            printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android/app/upload-keystore.jks
+            python3 - <<'PY'
+          import base64, os, re
+          from pathlib import Path
+
+          raw = os.environ["ANDROID_KEYSTORE_BASE64"]
+          # Accept either the raw Base64 value or a pasted KEY=VALUE first line.
+          first = next((line.strip() for line in raw.splitlines() if line.strip()), "")
+          if first.startswith("ANDROID_KEYSTORE_BASE64="):
+              first = first.split("=", 1)[1].strip()
+          first = re.sub(r"\\s+", "", first)
+          try:
+              decoded = base64.b64decode(first, validate=True)
+          except Exception:
+              raise SystemExit("Keystore secret is not valid Base64. Store only the complete Base64 value in ANDROID_KEYSTORE_BASE64.")
+          if not decoded:
+              raise SystemExit("Keystore secret decoded to an empty file.")
+          Path("android/app/upload-keystore.jks").write_bytes(decoded)
+          print("Keystore Base64 decoded successfully.")
+          PY
             cat > android/key.properties <<EOF
           storePassword=$ANDROID_STORE_PASSWORD
           keyPassword=$ANDROID_KEY_PASSWORD
