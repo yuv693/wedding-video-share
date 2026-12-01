@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:file_picker/file_picker.dart';
@@ -139,11 +140,12 @@ class _WeddingInvitationScreenState extends State<WeddingInvitationScreen>{
     canvas.drawRRect(RRect.fromRectAndRadius(const Rect.fromLTWH(38, 38, width - 76, height - 76), const Radius.circular(42)), border);
     canvas.drawRRect(RRect.fromRectAndRadius(const Rect.fromLTWH(58, 58, width - 116, height - 116), const Radius.circular(34)), border..strokeWidth = 2);
 
+    final isRtl = (details['language'] ?? '').toString() == 'ur';
     void drawText(String value, double top, double maxWidth, TextStyle style, {int maxLines = 3}) {
       if (value.trim().isEmpty) return;
       final painter = TextPainter(
         text: TextSpan(text: value, style: style),
-        textDirection: ui.TextDirection.ltr,
+        textDirection: isRtl ? ui.TextDirection.rtl : ui.TextDirection.ltr,
         textAlign: TextAlign.center,
         maxLines: maxLines,
         ellipsis: '…',
