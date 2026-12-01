@@ -178,6 +178,12 @@ class _WeddingStudioAdminScreenState extends State<WeddingStudioAdminScreen> {
     final billing = dashboard['billing'] is Map
         ? Map<String, dynamic>.from(dashboard['billing'] as Map)
         : <String, dynamic>{};
+    final usage = dashboard['usage'] is Map
+        ? Map<String, dynamic>.from(dashboard['usage'] as Map)
+        : <String, dynamic>{};
+    final installDiagnostics = dashboard['installDiagnostics'] is Map
+        ? Map<String, dynamic>.from(dashboard['installDiagnostics'] as Map)
+        : <String, dynamic>{};
     final paymentNotifications = payments.where((p) => p['gateway'] == 'razorpay' && ['verified', 'failed'].contains(p['status'])).take(5).toList();
     return DefaultTabController(
       length: 6,
@@ -202,6 +208,22 @@ class _WeddingStudioAdminScreenState extends State<WeddingStudioAdminScreen> {
                   ))
                 : TabBarView(children: [
                     ListView(padding: const EdgeInsets.all(16), children: [
+                      const Text('App and sharing activity', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
+                      Card(child: Column(children: [
+                        ListTile(leading: const Icon(Icons.people_outline), title: const Text('Registered accounts'), trailing: Text('${usage['registeredUsers'] ?? 0}')),
+                        ListTile(leading: const Icon(Icons.video_library_outlined), title: const Text('Videos uploaded'), trailing: Text('${usage['uploadedVideos'] ?? 0}')),
+                        ListTile(leading: const Icon(Icons.link_outlined), title: const Text('Active private share links'), trailing: Text('${usage['activePrivateShareLinks'] ?? 0}')),
+                        ListTile(leading: const Icon(Icons.download_outlined), title: const Text('Completed verified downloads'), trailing: Text('${usage['completedVerifiedDownloads'] ?? 0}')),
+                        ListTile(leading: const Icon(Icons.download_for_offline_outlined), title: const Text('Download attempts'), trailing: Text('${usage['downloadAttempts'] ?? 0}')),
+                      ])),
+                      Card(child: ListTile(
+                        leading: const Icon(Icons.phone_android_outlined),
+                        title: const Text('APK install problems'),
+                        subtitle: Text(installDiagnostics['trackingEnabled'] == true
+                          ? 'Reported issues: ${installDiagnostics['reportedIssues'] ?? 0}'
+                          : 'Not tracked yet — failures before first app launch cannot currently be counted.'),
+                      )),
+                      const SizedBox(height: 12),
                       const Text('Payment notifications', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
                       if (paymentNotifications.isEmpty)
                         const Card(child: ListTile(
@@ -230,7 +252,9 @@ class _WeddingStudioAdminScreenState extends State<WeddingStudioAdminScreen> {
                         ListTile(title: const Text('Total orders'), trailing: Text('${billing['orders'] ?? 0}')),
                         ListTile(title: const Text('Verified payments'), trailing: Text('${billing['verifiedPayments'] ?? 0}')),
                         ListTile(title: const Text('Pending payments'), trailing: Text('${billing['pendingPayments'] ?? 0}')),
-                        ListTile(title: const Text('Verified revenue'), trailing: Text(_rupees(billing['revenuePaise']))),
+                        ListTile(title: const Text('Verified revenue (all gateways)'), trailing: Text(_rupees(billing['revenuePaise']))),
+                        ListTile(title: const Text('Razorpay confirmed payments'), trailing: Text('${billing['razorpayVerifiedPayments'] ?? 0}')),
+                        ListTile(title: const Text('Razorpay revenue'), trailing: Text(_rupees(billing['razorpayRevenuePaise']))),
                       ])),
                     ]),
                     ListView.builder(
