@@ -288,7 +288,10 @@ class _WeddingInvitationScreenState extends State<WeddingInvitationScreen>{
         if (musicResponse.statusCode != 200 || musicResponse.bodyBytes.length > 20 * 1024 * 1024) {
           throw Exception('Music download failed or the audio file exceeds 20 MB.');
         }
-        final musicPath = '${directory.path}/invitation-${stamp}-music';
+        final musicExtension = uri.path.split('/').last.contains('.')
+            ? uri.path.split('/').last.split('.').last.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '')
+            : 'mp3';
+        final musicPath = '${directory.path}/invitation-${stamp}-music.${musicExtension.isEmpty ? 'mp3' : musicExtension}';
         await File(musicPath).writeAsBytes(musicResponse.bodyBytes, flush: true);
         finalPath = '${directory.path}/invitation-${stamp}-final.mp4';
         await ProVideoEditor.instance.renderVideoToFile(
