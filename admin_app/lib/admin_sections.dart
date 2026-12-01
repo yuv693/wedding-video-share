@@ -56,7 +56,17 @@ class _AdminSectionPageState extends State<AdminSectionPage> {
       if (!mounted) return;
       setState(() {
         if (widget.section == 'dashboard') {
-          stats = Map<String, dynamic>.from(data['stats'] as Map? ?? {});
+          final billing = Map<String, dynamic>.from(data['billing'] as Map? ?? {});
+          final usage = Map<String, dynamic>.from(data['usage'] as Map? ?? {});
+          stats = {
+            'totalRevenuePaise': billing['razorpayRevenuePaise'] ?? 0,
+            'verifiedPayments': billing['razorpayVerifiedPayments'] ?? 0,
+            'pendingPayments': billing['pendingPayments'] ?? 0,
+            'pendingAmountPaise': 0,
+            'totalOrders': billing['orders'] ?? 0,
+            'totalVideos': usage['uploadedVideos'] ?? 0,
+            'activeShares': usage['activePrivateShareLinks'] ?? 0,
+          };
         } else {
           final key = widget.section == 'history' ? 'payments' : widget.section;
           rows = List<dynamic>.from(data[key] as List? ?? []);
