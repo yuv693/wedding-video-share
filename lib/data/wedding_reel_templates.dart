@@ -10,7 +10,7 @@ class WeddingReelTemplate {
 
 const Map<String, List<String>> _weddingReelTemplateNames = {
   'Bride Entry': ['Royal Bridal Walk', 'Phoolon Ki Chadar', 'Palace Entry', 'Soft Slow Motion', 'Red Carpet Bride', 'Cinematic Doorway', 'Flower Shower', 'Family Welcome', 'Golden Hour Entry', 'Classic Bridal Reveal'],
-  'Groom Entry': ['Royal Groom Arrival', 'Horse Baraat', 'Vintage Car Entry', 'Sherwani Reveal', 'Dhol Welcome', 'Friends Dance Entry', 'Palace Corridor', 'Smoke and Lights', 'Family استقبال', 'Grand Groom Walk'],
+  'Groom Entry': ['Royal Groom Arrival', 'Horse Baraat', 'Vintage Car Entry', 'Sherwani Reveal', 'Dhol Welcome', 'Friends Dance Entry', 'Palace Corridor', 'Smoke and Lights', 'Family Welcome', 'Grand Groom Walk'],
   'Couple Romance': ['Forever Begins', 'Together Always', 'Golden Hour Couple', 'Dreamy Embrace', 'Royal Portraits', 'Garden Romance', 'Sunset Promise', 'Classic Love Story', 'Soft Focus Romance', 'Our New Chapter'],
   'Haldi': ['Yellow Glow', 'Haldi Ceremony', 'Marigold Moments', 'Turmeric Splash', 'Family Haldi Fun', 'Haldi Couple Portrait', 'Sunshine Celebration', 'Traditional Haldi', 'Flower and Turmeric', 'Haldi Highlights'],
   'Mehndi': ['Mehndi Magic', 'Henna Details', 'Bridal Mehndi Reveal', 'Green Garden Mehndi', 'Mehndi Night', 'Hands of Love', 'Traditional Mehndi', 'Mehndi Celebration', 'Close-up Henna', 'Mehndi Memories'],
