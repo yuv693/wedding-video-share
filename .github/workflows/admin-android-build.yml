@@ -95,11 +95,13 @@ jobs:
                   app_text = app_text.replace("dependencies {", 'dependencies {\n    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")', 1)
               else:
                   app_text += '\n\ndependencies {\n    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")\n}\n'
-          # Flutter analyze runs above; skip the broken AGP lintVital task that crashes
-          # in Firebase Core Kotlin parsing with an IDE parser NoSuchMethodError.
-          if "tasks.configureEach" not in app_text:
-              app_text += '\ntasks.configureEach { if (name.startsWith("lintVital")) enabled = false }\n'
           app.write_text(app_text)
+          # Firebase Core is a separate Gradle subproject, so configure lint tasks across all subprojects.
+          root = Path("admin_app/android/build.gradle.kts")
+          root_text = root.read_text()
+          block = '\nsubprojects {\n    tasks.configureEach {\n        if (name.startsWith("lintVital")) enabled = false\n    }\n}\n'
+          if "if (name.startsWith(\"lintVital\")) enabled = false" not in root_text:
+              root.write_text(root_text + block)
           print("Admin manifest, callback, icon, Firebase and core-library desugaring configured.")
           PY
 
