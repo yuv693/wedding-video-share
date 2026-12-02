@@ -2,8 +2,6 @@ import 'package:flutter/material.dart';
 
 import '../services/backend.dart';
 import 'wedding_video_editor_screen.dart';
-import 'wedding_qr_album_screen.dart';
-import 'wedding_qr_media_share_screen.dart';
 import 'wedding_invitation_screen.dart';
 import 'photographer_studio_portal_screen.dart';
 import 'wedding_clip_timeline_screen.dart';
@@ -159,26 +157,6 @@ class _WeddingStudioHubState extends State<WeddingStudioHub> {
         const SizedBox(height: 16),
         const Text('More wedding tools', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
         const SizedBox(height: 8),
-        Card(
-          child: ListTile(
-            leading: const Icon(Icons.qr_code, color: Color(0xFF6F2438)),
-            title: const Text('QR Photo / Video Share'),
-            subtitle: const Text('Upload your own photo or video, protect it with a PIN, and share a QR image separately from the PIN'),
-            trailing: const Chip(label: Text('Free')),
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => const WeddingQrMediaShareScreen()),
-            ),
-          ),
-        ),
-        Card(
-          child: ListTile(
-            leading: const Icon(Icons.qr_code_2, color: Color(0xFF6F2438)),
-            title: const Text('QR Wedding Album'),
-            subtitle: const Text('Create a private guest album, set PIN and expiry, allow uploads and downloads, and revoke access'),
-            trailing: const Chip(label: Text('Free')),
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => const WeddingQrAlbumScreen()),
-            ),
           ),
         ),
         Card(
@@ -215,8 +193,8 @@ class _WeddingStudioHubState extends State<WeddingStudioHub> {
         Card(
           child: ListTile(
             leading: const Icon(Icons.mail_outline, color: Color(0xFF6F2438)),
-            title: const Text('Digital Invitations'),
-            subtitle: const Text('Create, edit, publish and share wedding invitations with RSVP'),
+            title: const Text('AI Digital Invitation'),
+            subtitle: const Text('Create a personalized wedding invitation video with your photos, details and your own voice'),
             trailing: const Chip(label: Text('Free')),
             onTap: () => Navigator.of(context).push(
               MaterialPageRoute(builder: (_) => const WeddingInvitationScreen()),
