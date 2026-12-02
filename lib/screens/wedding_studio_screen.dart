@@ -157,6 +157,15 @@ class _WeddingStudioHubState extends State<WeddingStudioHub> {
         const SizedBox(height: 16),
         const Text('More wedding tools', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
         const SizedBox(height: 8),
+        Card(
+          child: ListTile(
+            leading: const Icon(Icons.mail_outline, color: Color(0xFF6F2438)),
+            title: const Text('AI Digital Invitation'),
+            subtitle: const Text('Create a personalized wedding invitation video with your photos, details and your own voice'),
+            trailing: const Chip(label: Text('Free')),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const WeddingInvitationScreen()),
+            ),
           ),
         ),
         Card(
@@ -188,17 +197,6 @@ class _WeddingStudioHubState extends State<WeddingStudioHub> {
             subtitle: const Text('Analyse sample frames, review suggestions and approve moments into your timeline'),
             trailing: const Icon(Icons.chevron_right),
             onTap: () => _openProjectTool('AI Wedding Highlights'),
-          ),
-        ),
-        Card(
-          child: ListTile(
-            leading: const Icon(Icons.mail_outline, color: Color(0xFF6F2438)),
-            title: const Text('AI Digital Invitation'),
-            subtitle: const Text('Create a personalized wedding invitation video with your photos, details and your own voice'),
-            trailing: const Chip(label: Text('Free')),
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => const WeddingInvitationScreen()),
-            ),
           ),
         ),
         Card(
