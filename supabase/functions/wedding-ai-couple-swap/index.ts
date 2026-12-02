@@ -92,17 +92,17 @@ Deno.serve(async(req:Request)=>{
   const state=await q.json();
   if(!q.ok||state.success!==true)return json({error:"PROVIDER_STATUS_FAILED"},502);
   const data=state.data??state;
-  const s=String(data.status??"").toLowerCase();
+  const s=String(data.status??state.status??"").toLowerCase();
   if(s==="needs_input"){
    await a.from("wedding_ai_couple_swap_jobs").update({status:"needs_face_selection",updated_at:new Date().toISOString()}).eq("id",job.id);
-   return json({jobId,status:"needs_face_selection",previews:data.previews??[]});
+   return json({jobId,status:"needs_face_selection",previews:Array.isArray(data.previews)?data.previews:[]});
   }
   if(["failed","error","cancelled","canceled"].includes(s)){
    await a.from("wedding_ai_couple_swap_jobs").update({status:"failed",error_code:"PROVIDER_PROCESSING_FAILED",updated_at:new Date().toISOString()}).eq("id",job.id);
    return json({jobId,status:"failed"});
   }
-  const videoUrl=state.data?.videoUrl;
-  if(s==="COMPLETED"&&typeof videoUrl==="string"){
+  const videoUrl=data.videoUrl??state.videoUrl??data.result?.videoUrl;
+  if(["completed","success","succeeded"].includes(s)&&typeof videoUrl==="string"&&videoUrl.length>0){
    const output=await fetch(videoUrl);if(!output.ok)throw new Error("RESULT_DOWNLOAD_FAILED");
    const bytes=new Uint8Array(await output.arrayBuffer());
    if(bytes.byteLength>200*1024*1024)throw new Error("RESULT_TOO_LARGE");
