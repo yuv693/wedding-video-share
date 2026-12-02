@@ -28,7 +28,7 @@ Deno.serve(async (req: Request) => {
   if (!openAiKey) return json({ error: "AI_PROVIDER_NOT_CONFIGURED" }, 503);
 
   const authorization = req.headers.get("Authorization") ?? "";
-  const jwt = authorization.replace(/^Bearer\\s+/i, "");
+  const jwt = authorization.replace(/^Bearer\s+/i, "");
   if (!jwt || jwt === authorization) return json({ error: "AUTH_REQUIRED" }, 401);
 
   let body: Record<string, unknown>;
@@ -81,7 +81,7 @@ Deno.serve(async (req: Request) => {
     "Venue: " + venue,
     "Family/hosts: " + familyHosts,
     "Customer's own message: " + customMessage,
-  ].join("\\n");
+  ].join("\n");
 
   try {
     const response = await fetch("https://api.openai.com/v1/responses", {
@@ -98,7 +98,8 @@ Deno.serve(async (req: Request) => {
     const outputText = result.output?.flatMap((item: any) => item.content ?? [])
       .find((item: any) => item.type === "output_text")?.text ?? result.output_text;
     if (typeof outputText !== "string") return json({ error: "AI_EMPTY_RESPONSE" }, 502);
-    const parsed = JSON.parse(outputText.replace(/^\\s*\x60\x60\x60(?:json)?/, "").replace(/\x60\x60\x60\\s*$/, "").trim());
+    const cleanedText = outputText.trim().replaceAll("\x60\x60\x60json", "").replaceAll("\x60\x60\x60", "").trim();
+    const parsed = JSON.parse(cleanedText);
     const copy = {
       headline: String(parsed.headline ?? "").trim().slice(0, 100),
       invitation_message: String(parsed.invitation_message ?? "").trim().slice(0, 500),
