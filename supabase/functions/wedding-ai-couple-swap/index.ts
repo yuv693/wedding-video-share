@@ -93,7 +93,8 @@ Deno.serve(async(req:Request)=>{
   });
   const state=await q.json();
   if(!q.ok||state.success!==true)return json({error:"PROVIDER_STATUS_FAILED"},502);
-  const data=state.data??state;\n  const s=String(data.status??"").toLowerCase();
+  const data=state.data??state;
+  const s=String(data.status??"").toLowerCase();
   if(s==="needs_input"){
    await a.from("wedding_ai_couple_swap_jobs").update({status:"needs_face_selection",updated_at:new Date().toISOString()}).eq("id",job.id);
    return json({jobId,status:"needs_face_selection",previews:data.previews??[]});
