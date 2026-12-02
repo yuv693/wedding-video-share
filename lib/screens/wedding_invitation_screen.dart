@@ -177,7 +177,6 @@ class _WeddingInvitationScreenState extends State<WeddingInvitationScreen>{
     }, 280, 900, TextStyle(fontSize: 54, color: accent, fontWeight: FontWeight.w700));
 
     if (slide == 0 && couplePhoto != null) {
-      final src = Rect.fromLTWH(0, 0, couplePhoto.width.toDouble(), couplePhoto.height.toDouble());
       final target = Rect.fromLTWH(150, 470, 780, 720);
       final imageRatio = couplePhoto.width / couplePhoto.height;
       final targetRatio = target.width / target.height;
