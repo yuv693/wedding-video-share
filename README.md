@@ -40,6 +40,7 @@ Keep one Wedding Video Share app and one customer account/workspace. Preserve th
 ## Implementation status
 Deployed functions and UI routes are not proof that every third-party integration or complete journey has passed real-device testing. Mark modules as Live only after backend, permissions, security and end-to-end acceptance tests pass.
 
+- Wedding Reels now includes a catalog of 120 Indian wedding edit-style presets across 12 categories. These presets apply titles, captions and a warm-colour setting to the customer's saved clips; they are not 120 bundled source videos. A licensed stock-video gallery for AI face replacement remains a separate, unconfigured integration.
 - Supabase Auth creates the customer identity; verified email is used for account recovery.
 - Google Drive authorization is a separate OAuth flow.
 - Video upload uses resumable chunks and verifies the uploaded file size.
