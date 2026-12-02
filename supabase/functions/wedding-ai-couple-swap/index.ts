@@ -25,7 +25,7 @@ async function uploadToVidMage(apiKey:string,capability:string,parameter:string,
 Deno.serve(async(req:Request)=>{
  if(req.method==="OPTIONS")return new Response("ok",{headers:cors});
  if(req.method!=="POST")return json({error:"POST_REQUIRED"},405);
- const auth=req.headers.get("Authorization")??"",jwt=auth.replace(/^Bearer\\s+/i,"");
+ const auth=req.headers.get("Authorization")??"",jwt=auth.replace(/^Bearer\s+/i,"");
  if(!jwt||jwt===auth)return json({error:"AUTH_REQUIRED"},401);
  let body:any;try{body=await req.json()}catch{return json({error:"INVALID_JSON"},400)}
  const a=admin(),{data:ud,error:ue}=await a.auth.getUser(jwt),user=ud?.user;
