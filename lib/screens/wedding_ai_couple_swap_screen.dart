@@ -3,6 +3,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:video_player/video_player.dart';
 import 'package:http/http.dart' as http;
 import '../services/backend.dart';
 
@@ -15,7 +16,7 @@ class WeddingAiCoupleSwapScreen extends StatefulWidget {
 }
 class _WeddingAiCoupleSwapScreenState extends State<WeddingAiCoupleSwapScreen>{
   File? _video,_bride,_groom;
-  bool _brideConsent=false,_groomConsent=false,_busy=false;
+  bool _brideConsent=false,_groomConsent=false,_creditConsent=false,_busy=false;
   String? _jobId,_status,_error,_resultPath;
   String _message='Choose a licensed wedding video and clear face photos for both people.';
   static const _bucket='wedding-ai-couple-swap';
@@ -27,6 +28,9 @@ class _WeddingAiCoupleSwapScreenState extends State<WeddingAiCoupleSwapScreen>{
   Future<void> _pickVideo() async{
     final f=await _pick(type:FileType.video);if(f==null)return;
     if(await f.length()>200*1024*1024){setState(()=>_error='Video must be 200 MB or smaller.');return;}
+    final controller=VideoPlayerController.file(f);
+    try{await controller.initialize();if(controller.value.duration>const Duration(seconds:300)){setState(()=>_error='Choose a video of 5 minutes or less.');return;}}
+    finally{await controller.dispose();}
     setState(()=>_video=f);
   }
   Future<void> _pickFace(bool bride) async{
@@ -45,6 +49,7 @@ class _WeddingAiCoupleSwapScreenState extends State<WeddingAiCoupleSwapScreen>{
   Future<void> _submit() async{
     if(_video==null||_bride==null||_groom==null){setState(()=>_error='Select the wedding video and both face photos first.');return;}
     if(!_brideConsent||!_groomConsent){setState(()=>_error='Both people must confirm consent before face replacement.');return;}
+    if(!_creditConsent){setState(()=>_error='Confirm that the external AI provider may charge credits for this video.');return;}
     setState(()=>_busy=true);_error=null;_status=null;
     try{
       final paths=await Future.wait([
@@ -104,6 +109,7 @@ class _WeddingAiCoupleSwapScreenState extends State<WeddingAiCoupleSwapScreen>{
       const SizedBox(height:12),
       CheckboxListTile(value:_brideConsent,onChanged:_busy?null:(v)=>setState(()=>_brideConsent=v??false),contentPadding:EdgeInsets.zero,title:const Text('Bride confirms she consents to AI face replacement and processing of her photo.')),
       CheckboxListTile(value:_groomConsent,onChanged:_busy?null:(v)=>setState(()=>_groomConsent=v??false),contentPadding:EdgeInsets.zero,title:const Text('Groom confirms he consents to AI face replacement and processing of his photo.')),
+      CheckboxListTile(value:_creditConsent,onChanged:_busy?null:(v)=>setState(()=>_creditConsent=v??false),contentPadding:EdgeInsets.zero,title:const Text('I understand this external AI video service may consume paid credits. I will check the price and balance in the provider account.')),
       const SizedBox(height:8),
       FilledButton.icon(onPressed:_busy?null:_submit,icon:const Icon(Icons.auto_awesome),label:Text(_busy?'Please wait…':'Create AI couple reel')),
       if(_jobId!=null)...[
