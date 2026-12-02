@@ -6,6 +6,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 import 'package:pro_video_editor/pro_video_editor.dart';
+import 'package:record/record.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:flutter/material.dart';
 import 'package:share_plus/share_plus.dart';
@@ -279,6 +280,18 @@ class _WeddingInvitationScreenState extends State<WeddingInvitationScreen>{
       );
 
       var finalPath = slideshowPath;
+      final audioTracks = <VideoAudioTrack>[];
+      final voiceoverPath = (details['voiceover_path'] ?? '').toString().trim();
+      if (voiceoverPath.isNotEmpty) {
+        final voiceoverFile = File(voiceoverPath);
+        if (!await voiceoverFile.exists()) {
+          throw Exception('The recorded voice is not available on this phone. Record it again before creating the video.');
+        }
+        if (await voiceoverFile.length() > 20 * 1024 * 1024) {
+          throw Exception('Recorded voice audio exceeds the 20 MB limit.');
+        }
+        audioTracks.add(VideoAudioTrack(path: voiceoverPath, volume: 1.0));
+      }
       final musicUrl = (details['music_url'] ?? '').toString().trim();
       if (musicUrl.isNotEmpty) {
         final uri = Uri.tryParse(musicUrl);
@@ -292,12 +305,15 @@ class _WeddingInvitationScreenState extends State<WeddingInvitationScreen>{
             : 'mp3';
         final musicPath = '${directory.path}/invitation-${stamp}-music.${musicExtension.isEmpty ? 'mp3' : musicExtension}';
         await File(musicPath).writeAsBytes(musicResponse.bodyBytes, flush: true);
+        audioTracks.add(VideoAudioTrack(path: musicPath, volume: voiceoverPath.isNotEmpty ? 0.22 : 0.85));
+      }
+      if (audioTracks.isNotEmpty) {
         finalPath = '${directory.path}/invitation-${stamp}-final.mp4';
         await ProVideoEditor.instance.renderVideoToFile(
           finalPath,
           VideoRenderData(
             videoSegments: [VideoSegment(video: EditorVideo.file(File(slideshowPath)))],
-            audioTracks: [VideoAudioTrack(path: musicPath, volume: 0.85)],
+            audioTracks: audioTracks,
             outputFormat: VideoOutputFormat.mp4,
           ),
         );
@@ -321,6 +337,34 @@ class _WeddingInvitationScreenState extends State<WeddingInvitationScreen>{
     final bride=TextEditingController(),groom=TextEditingController(),venue=TextEditingController(),address=TextEditingController(),date=TextEditingController(),functionName=TextEditingController(),contact=TextEditingController(),map=TextEditingController();
     String projectId=projects.first['id'].toString(),template='hindu_traditional',community='Hindu',presentationStyle='classic_card',language='gu';
     final hosts=TextEditingController(),message=TextEditingController(),optionalWording=TextEditingController(),extraFunctions=TextEditingController(),musicUrl=TextEditingController(),photoUrl=TextEditingController(),referenceVideoUrl=TextEditingController(),referenceVideoPath=TextEditingController();
+    final voiceRecorder = AudioRecorder();
+    String? voiceoverPath;
+    bool recordingVoiceover = false;
+    Future<void> toggleVoiceover(StateSetter refresh) async {
+      try {
+        if (recordingVoiceover) {
+          final stoppedPath = await voiceRecorder.stop();
+          if (stoppedPath == null) throw Exception('Voice recording did not produce an audio file.');
+          final audioFile = File(stoppedPath);
+          if (await audioFile.length() > 20 * 1024 * 1024) {
+            await audioFile.delete();
+            throw Exception('Voice recording must be 20 MB or smaller.');
+          }
+          refresh(() { recordingVoiceover = false; voiceoverPath = stoppedPath; });
+        } else {
+          if (!await voiceRecorder.hasPermission()) throw Exception('Microphone permission was not granted.');
+          final directory = await getApplicationDocumentsDirectory();
+          final path = '${directory.path}/invitation-voice-${DateTime.now().millisecondsSinceEpoch}.m4a';
+          await voiceRecorder.start(
+            const RecordConfig(encoder: AudioEncoder.aacLc, bitRate: 128000, sampleRate: 44100, numChannels: 1),
+            path: path,
+          );
+          refresh(() => recordingVoiceover = true);
+        }
+      } catch (e) {
+        if (mounted) setState(() => error = 'Voice recording: $e');
+      }
+    }
     bool rsvp=false;
     final ok=await showDialog<bool>(context:context,builder:(ctx)=>StatefulBuilder(builder:(ctx,refresh)=>AlertDialog(
       title:const Text('Create digital invitation'),
@@ -371,13 +415,24 @@ class _WeddingInvitationScreenState extends State<WeddingInvitationScreen>{
         OutlinedButton.icon(onPressed:()=>_chooseReferenceVideo(referenceVideoPath,()=>refresh((){})),icon:const Icon(Icons.video_library_outlined),label:const Text('Upload reference video (MP4 / MOV / WebM, max 50 MB)')),
         TextField(controller:referenceVideoPath,decoration:const InputDecoration(labelText:'Private uploaded reference video'),readOnly:true),
         TextField(controller:musicUrl,decoration:const InputDecoration(labelText:'Optional music URL (your uploaded / licensed audio)'),keyboardType:TextInputType.url),
+        OutlinedButton.icon(
+          onPressed: () => toggleVoiceover(refresh),
+          icon: Icon(recordingVoiceover ? Icons.stop_circle_outlined : Icons.mic_none),
+          label: Text(recordingVoiceover ? 'Stop voice recording' : 'Record your invitation voice'),
+        ),
+        if (voiceoverPath != null) const Text('Voice message recorded on this phone • it will be mixed into the invitation video.'),
         OutlinedButton.icon(onPressed:()=>_chooseInvitationPhoto(photoUrl,()=>refresh((){})),icon:const Icon(Icons.photo_library_outlined),label:const Text('Choose and upload couple photo')),
         TextField(controller:photoUrl,decoration:const InputDecoration(labelText:'Uploaded invitation photo URL'),readOnly:true),
         SwitchListTile(value:rsvp,title:const Text('Enable RSVP field'),contentPadding:EdgeInsets.zero,onChanged:(v)=>refresh(()=>rsvp=v)),
       ]))),
       actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('Cancel')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('Save draft'))],
     )));
-    if(ok!=true){for(final c in [title,bride,groom,venue,address,date,functionName,contact,map]){c.dispose();}return;}
+    if(ok!=true){
+      if (recordingVoiceover) await voiceRecorder.stop();
+      await voiceRecorder.dispose();
+      for(final c in [title,bride,groom,venue,address,date,functionName,contact,map,hosts,message,optionalWording,extraFunctions,musicUrl,photoUrl,referenceVideoUrl,referenceVideoPath]){c.dispose();}
+      return;
+    }
     setState(()=>saving=true);
     try{
       final user=supabase.auth.currentUser;if(user==null)throw Exception('Please sign in again.');
@@ -386,11 +441,11 @@ class _WeddingInvitationScreenState extends State<WeddingInvitationScreen>{
       await supabase.from('digital_wedding_invitations').insert({
         'project_id':projectId,'owner_customer_id':user.id,'title':title.text.trim().isEmpty?'Wedding Invitation':title.text.trim(),
         'template_key':template,'rsvp_enabled':rsvp,
-        'event_details':{'presentation_style':presentationStyle,'community':community,'language':language,'family_hosts':hosts.text.trim(),'custom_message':message.text.trim(),'optional_religious_wording':optionalWording.text.trim(),'bride':bride.text.trim(),'groom':groom.text.trim(),'function_name':functionName.text.trim(),'date_time':date.text.trim(),'venue':venue.text.trim(),'address':address.text.trim(),'map_link':map.text.trim(),'rsvp_contact':contact.text.trim(),'functions':[{'name':functionName.text.trim(),'date_time':date.text.trim(),'venue':venue.text.trim(),'address':address.text.trim()},..._parseExtraFunctions(extraFunctions.text)],'music_url':musicUrl.text.trim(),'photo_url':photoUrl.text.trim(),'reference_video_url':reference,'reference_video_path':referenceVideoPath.text.trim()},
+        'event_details':{'presentation_style':presentationStyle,'community':community,'language':language,'family_hosts':hosts.text.trim(),'custom_message':message.text.trim(),'optional_religious_wording':optionalWording.text.trim(),'bride':bride.text.trim(),'groom':groom.text.trim(),'function_name':functionName.text.trim(),'date_time':date.text.trim(),'venue':venue.text.trim(),'address':address.text.trim(),'map_link':map.text.trim(),'rsvp_contact':contact.text.trim(),'functions':[{'name':functionName.text.trim(),'date_time':date.text.trim(),'venue':venue.text.trim(),'address':address.text.trim()},..._parseExtraFunctions(extraFunctions.text)],'music_url':musicUrl.text.trim(),'voiceover_path':voiceoverPath,'photo_url':photoUrl.text.trim(),'reference_video_url':reference,'reference_video_path':referenceVideoPath.text.trim()},
       });
       await load();
     }catch(e){if(mounted)setState(()=>error='Save failed: $e');}
-    finally{for(final c in [title,bride,groom,venue,address,date,functionName,contact,map,hosts,message,optionalWording,extraFunctions,musicUrl,photoUrl,referenceVideoUrl,referenceVideoPath]){c.dispose();}if(mounted)setState(()=>saving=false);}
+    finally{if (recordingVoiceover) await voiceRecorder.stop(); await voiceRecorder.dispose(); for(final c in [title,bride,groom,venue,address,date,functionName,contact,map,hosts,message,optionalWording,extraFunctions,musicUrl,photoUrl,referenceVideoUrl,referenceVideoPath]){c.dispose();}if(mounted)setState(()=>saving=false);}
   }
   Future<void> editInvitation(Map<String,dynamic> row) async {
     final details = row['event_details'] is Map
@@ -411,6 +466,7 @@ class _WeddingInvitationScreenState extends State<WeddingInvitationScreen>{
     final optionalWording = TextEditingController(text: details['optional_religious_wording']?.toString() ?? '');
     final extraFunctions = TextEditingController(text: ((details['functions'] is List ? (details['functions'] as List).skip(1) : const []).whereType<Map>().map((e) => [e['name'],e['date_time'],e['venue'],e['address']].map((v) => v?.toString() ?? '').join(' | ')).join('\n')));
     final musicUrl = TextEditingController(text: details['music_url']?.toString() ?? '');
+    final voiceoverPath = TextEditingController(text: details['voiceover_path']?.toString() ?? '');
     final photoUrl = TextEditingController(text: details['photo_url']?.toString() ?? '');
     final referenceVideoUrl = TextEditingController(text: details['reference_video_url']?.toString() ?? '');
     final referenceVideoPath = TextEditingController(text: details['reference_video_path']?.toString() ?? '');
@@ -483,6 +539,7 @@ class _WeddingInvitationScreenState extends State<WeddingInvitationScreen>{
                 OutlinedButton.icon(onPressed: () => _chooseReferenceVideo(referenceVideoPath, () => refresh(() {})), icon: const Icon(Icons.video_library_outlined), label: const Text('Upload reference video (MP4 / MOV / WebM, max 50 MB)')),
                 TextField(controller: referenceVideoPath, decoration: const InputDecoration(labelText: 'Private uploaded reference video'), readOnly: true),
                 TextField(controller: musicUrl, decoration: const InputDecoration(labelText: 'Optional music URL (uploaded / licensed audio)'), keyboardType: TextInputType.url),
+                TextField(controller: voiceoverPath, readOnly: true, decoration: const InputDecoration(labelText: 'Recorded voice message (saved on this phone)')),
                 OutlinedButton.icon(onPressed: () => _chooseInvitationPhoto(photoUrl, () => refresh(() {})), icon: const Icon(Icons.photo_library_outlined), label: const Text('Choose and upload couple photo')),
                 TextField(controller: photoUrl, decoration: const InputDecoration(labelText: 'Uploaded invitation photo URL'), readOnly: true),
                 SwitchListTile(
@@ -520,6 +577,7 @@ class _WeddingInvitationScreenState extends State<WeddingInvitationScreen>{
             'custom_message': message.text.trim(),
             'optional_religious_wording': optionalWording.text.trim(),
             'music_url': musicUrl.text.trim(),
+            'voiceover_path': voiceoverPath.text.trim(),
             'photo_url': photoUrl.text.trim(),
             'reference_video_url': reference,
             'reference_video_path': referenceVideoPath.text.trim(),
