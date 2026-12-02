@@ -8,6 +8,7 @@ import 'package:pro_video_editor/pro_video_editor.dart';
 import 'package:share_plus/share_plus.dart';
 import '../services/backend.dart';
 import 'wedding_ai_couple_swap_screen.dart';
+import '../data/wedding_reel_templates.dart';
 import '../services/editor_media_sync_service.dart';
 
 class WeddingReelsScreen extends StatefulWidget {
@@ -29,6 +30,7 @@ class _WeddingReelsScreenState extends State<WeddingReelsScreen> {
   final groomNameController = TextEditingController();
   final captionController = TextEditingController();
   bool warmFilter = false;
+  WeddingReelTemplate? selectedTemplate;
   File? couplePhoto;
   List<Map<String,dynamic>> clips = [];
   List<Map<String,dynamic>> tracks = [];
@@ -63,6 +65,63 @@ class _WeddingReelsScreenState extends State<WeddingReelsScreen> {
     } catch (e) {
       if (mounted) setState(() => error = 'Could not select couple photo: $e');
     }
+  }
+
+  Future<void> _chooseWeddingTemplate() async {
+    final selected = await showModalBottomSheet<WeddingReelTemplate>(
+      context: context,
+      isScrollControlled: true,
+      builder: (sheetContext) => SafeArea(
+        child: SizedBox(
+          height: MediaQuery.of(sheetContext).size.height * 0.78,
+          child: Column(
+            children: [
+              const Padding(
+                padding: EdgeInsets.all(16),
+                child: Text('120 Indian Wedding Reel Styles', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+              ),
+              const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 16),
+                child: Text('Choose a style to apply its title, caption and colour mood to your saved wedding clips. These are edit presets, not preloaded source videos.'),
+              ),
+              const SizedBox(height: 8),
+              Expanded(
+                child: ListView.builder(
+                  itemCount: weddingReelTemplates.length,
+                  itemBuilder: (context, index) {
+                    final template = weddingReelTemplates[index];
+                    return ListTile(
+                      leading: const Icon(Icons.movie_filter_outlined),
+                      title: Text(template.name),
+                      subtitle: Text(template.category),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () => Navigator.of(sheetContext).pop(template),
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (selected == null || !mounted) return;
+    final categoryPreset = switch (selected.category) {
+      'Bride Entry' => 'bride_groom_entry',
+      'Groom Entry' => 'bride_groom_entry',
+      'Haldi' || 'Mehndi' || 'Sangeet' || 'Baraat' => 'family_moments',
+      'Varmala' || 'Wedding Ceremony' || 'Muslim Wedding' || 'Gujarati Wedding' => 'ceremony',
+      'Couple Romance' => 'couple_entry',
+      _ => 'teaser',
+    };
+    setState(() {
+      selectedTemplate = selected;
+      preset = categoryPreset;
+      titleController.text = selected.title;
+      captionController.text = selected.caption;
+      warmFilter = selected.warmFilter;
+      error = null;
+    });
   }
 
   Future<Uint8List?> _buildTextOverlay() async {
@@ -280,6 +339,8 @@ class _WeddingReelsScreenState extends State<WeddingReelsScreen> {
             'caption': captionController.text.trim(),
             'warmFilter': warmFilter,
             'couplePhotoIncluded': couplePhoto != null,
+            'templateId': selectedTemplate?.id,
+            'templateName': selectedTemplate?.name,
             'localExportName': output.split('/').last,
             'driveBackedUp': driveFileId != null,
           },
@@ -318,6 +379,14 @@ class _WeddingReelsScreenState extends State<WeddingReelsScreen> {
           )),
         ),
       ),
+      const SizedBox(height:12),
+      OutlinedButton.icon(
+        onPressed: rendering ? null : _chooseWeddingTemplate,
+        icon: const Icon(Icons.video_library_outlined),
+        label: Text(selectedTemplate == null ? 'Browse 120 Indian wedding reel styles' : 'Selected: ${selectedTemplate!.name} • Change style'),
+      ),
+      const SizedBox(height:6),
+      const Text('Template styles apply text and colour settings to your own saved clips. Licensed ready-made source videos for AI face replacement are not yet included in this gallery.', style: TextStyle(fontSize:12, color:Colors.black54)),
       const SizedBox(height:12),
       DropdownButtonFormField<String>(
         initialValue:preset,
