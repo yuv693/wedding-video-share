@@ -38,9 +38,7 @@ Deno.serve(async(req:Request)=>{
   if(!/^[0-9a-f-]{36}$/i.test(projectId)||!templatePath||!bridePath||!groomPath||body.brideConsent!==true||body.groomConsent!==true)return json({error:"CONSENT_AND_INPUTS_REQUIRED"},400);
   const {data:project}=await a.from("wedding_projects").select("id,owner_customer_id").eq("id",projectId).maybeSingle();
   if(!project)return json({error:"PROJECT_NOT_FOUND"},404);
-  let allowed=project.owner_customer_id===user.id;
-  if(!allowed){const {data:member}=await a.from("wedding_project_invitations").select("id").eq("project_id",projectId).eq("invitee_user_id",user.id).eq("status","accepted").eq("can_edit",true).gt("expires_at",new Date().toISOString()).maybeSingle();allowed=!!member;}
-  if(!allowed)return json({error:"PROJECT_ACCESS_DENIED"},403);
+  if(project.owner_customer_id!==user.id)return json({error:"PROJECT_OWNER_ONLY"},403);
   const prefix=user.id+"/";
   if(![templatePath,bridePath,groomPath].every(p=>p.startsWith(prefix)&&!p.includes("..")))return json({error:"INVALID_MEDIA_PATH"},400);
   const {data:job,error:je}=await a.from("wedding_ai_couple_swap_jobs").insert({
