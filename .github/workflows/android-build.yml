@@ -263,8 +263,12 @@ jobs:
           s = p.read_text()
           if "isCoreLibraryDesugaringEnabled" not in s:
               s = s.replace("compileOptions {", "compileOptions {\n        isCoreLibraryDesugaringEnabled = true", 1)
-          if "coreLibraryDesugaring(" not in s:
-              s = s.replace("dependencies {", 'dependencies {\n    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")', 1)
+          dependency = 'coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")'
+          if dependency not in s:
+              if "dependencies {" in s:
+                  s = s.replace("dependencies {", "dependencies {\\n    " + dependency, 1)
+              else:
+                  s += "\\ndependencies {\\n    " + dependency + "\\n}\\n"
           p.write_text(s)
           PY
           flutter build apk --release
