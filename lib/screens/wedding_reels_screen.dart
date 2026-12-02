@@ -7,6 +7,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:pro_video_editor/pro_video_editor.dart';
 import 'package:share_plus/share_plus.dart';
 import '../services/backend.dart';
+import 'wedding_ai_couple_swap_screen.dart';
 import '../services/editor_media_sync_service.dart';
 
 class WeddingReelsScreen extends StatefulWidget {
@@ -302,6 +303,21 @@ class _WeddingReelsScreenState extends State<WeddingReelsScreen> {
     appBar:AppBar(title:const Text('Wedding Reels • 9:16')),
     body:loading?const Center(child:CircularProgressIndicator()):ListView(padding:const EdgeInsets.all(16),children:[
       const Text('Personalize your wedding reel with a couple photo, names and message. The app renders a vertical 9:16 MP4 from your saved wedding clips and music. Your source files remain unchanged.'),
+      const SizedBox(height:10),
+      Card(
+        child: ListTile(
+          leading: const Icon(Icons.face_retouching_natural),
+          title: const Text('AI Couple Face Replacement'),
+          subtitle: const Text('Replace both faces in a wedding video using two consented couple photos'),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => Navigator.of(context).push(MaterialPageRoute(
+            builder: (_) => WeddingAiCoupleSwapScreen(
+              projectId: widget.projectId,
+              projectTitle: widget.projectTitle,
+            ),
+          )),
+        ),
+      ),
       const SizedBox(height:12),
       DropdownButtonFormField<String>(
         initialValue:preset,
