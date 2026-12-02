@@ -12,7 +12,7 @@ function admin(){
 async function uploadToVidMage(apiKey:string,capability:string,parameter:string,fileName:string,contentType:string,bytes:Uint8Array){
  const meta=await fetch("https://vidmage.ai/api/v1/files/upload",{
   method:"POST",headers:{"Authorization":"Bearer "+apiKey,"Content-Type":"application/json"},
-  body:JSON.stringify({capability,parameter,fileName,contentType,fileSize:bytes.byteLength})
+  body:JSON.stringify({capability,parameter,fileName,localPath:fileName,contentType,fileSize:bytes.byteLength})
  });
  const m=await meta.json();
  if(!meta.ok||!m.uploadUrl||!m.fileUrl)throw new Error("PROVIDER_UPLOAD_INIT_FAILED");
@@ -93,12 +93,12 @@ Deno.serve(async(req:Request)=>{
   });
   const state=await q.json();
   if(!q.ok||state.success!==true)return json({error:"PROVIDER_STATUS_FAILED"},502);
-  const s=String(state.data?.status??"").toUpperCase();
-  if(s==="NEEDS_INPUT"){
+  const data=state.data??state;\n  const s=String(data.status??"").toLowerCase();
+  if(s==="needs_input"){
    await a.from("wedding_ai_couple_swap_jobs").update({status:"needs_face_selection",updated_at:new Date().toISOString()}).eq("id",job.id);
-   return json({jobId,status:"needs_face_selection",previews:state.data?.previews??[]});
+   return json({jobId,status:"needs_face_selection",previews:data.previews??[]});
   }
-  if(["FAILED","CANCELLED","CANCELED"].includes(s)){
+  if(["failed","error","cancelled","canceled"].includes(s)){
    await a.from("wedding_ai_couple_swap_jobs").update({status:"failed",error_code:"PROVIDER_PROCESSING_FAILED",updated_at:new Date().toISOString()}).eq("id",job.id);
    return json({jobId,status:"failed"});
   }
