@@ -346,6 +346,46 @@ class _WeddingInvitationScreenState extends State<WeddingInvitationScreen>{
     final voiceRecorder = AudioRecorder();
     String? voiceoverPath;
     bool recordingVoiceover = false;
+    bool generatingAiCopy = false;
+    Future<void> generateAiCopy(StateSetter refresh) async {
+      if (generatingAiCopy) return;
+      refresh(() => generatingAiCopy = true);
+      try {
+        final response = await supabase.functions.invoke('wedding-invitation-ai-copy', body: {
+          'projectId': projectId,
+          'language': language,
+          'community': community,
+          'bride': bride.text.trim(),
+          'groom': groom.text.trim(),
+          'functionName': functionName.text.trim(),
+          'dateTime': date.text.trim(),
+          'venue': venue.text.trim(),
+          'familyHosts': hosts.text.trim(),
+          'customMessage': message.text.trim(),
+        });
+        final data = response.data is Map
+            ? Map<String, dynamic>.from(response.data as Map)
+            : <String, dynamic>{};
+        if (response.status != 200 || data['ok'] != true) {
+          throw Exception(data['error']?.toString() ?? 'AI invitation service is not ready.');
+        }
+        final copy = data['copy'] is Map
+            ? Map<String, dynamic>.from(data['copy'] as Map)
+            : <String, dynamic>{};
+        refresh(() {
+          if ((copy['headline'] ?? '').toString().isNotEmpty) title.text = copy['headline'].toString();
+          message.text = [
+            copy['invitation_message'],
+            copy['closing_line'],
+          ].where((value) => value != null && value.toString().trim().isNotEmpty).join('\\n\\n');
+          optionalWording.text = (copy['blessing_line'] ?? '').toString();
+        });
+      } catch (e) {
+        if (mounted) setState(() => error = 'AI invitation wording: $e');
+      } finally {
+        refresh(() => generatingAiCopy = false);
+      }
+    }
     Future<void> toggleVoiceover(StateSetter refresh) async {
       try {
         if (recordingVoiceover) {
@@ -425,6 +465,14 @@ class _WeddingInvitationScreenState extends State<WeddingInvitationScreen>{
         TextField(controller:hosts,decoration:const InputDecoration(labelText:'Family / hosts (optional)')),
         TextField(controller:message,decoration:const InputDecoration(labelText:'Personal message (optional)'),maxLines:3),
         TextField(controller:optionalWording,decoration:const InputDecoration(labelText:'Optional religious / blessing wording (your choice)'),maxLines:2),
+        OutlinedButton.icon(
+          onPressed: generatingAiCopy ? null : () => generateAiCopy(refresh),
+          icon: generatingAiCopy
+              ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+              : const Icon(Icons.auto_awesome),
+          label: Text(generatingAiCopy ? 'Writing invitation…' : 'Generate invitation wording with AI'),
+        ),
+        const Text('AI uses your selected language and the event details above. Review the wording before saving.'),
         TextField(controller:extraFunctions,decoration:const InputDecoration(labelText:'Other functions (one per line: Name | Date/time | Venue | Address)'),maxLines:4),
         TextField(controller:referenceVideoUrl,decoration:const InputDecoration(labelText:'Instagram Reel inspiration link (optional)',helperText:'Public HTTPS link only. This stores the reference; it does not download the Reel.'),keyboardType:TextInputType.url),
         OutlinedButton.icon(onPressed:()=>_chooseReferenceVideo(referenceVideoPath,()=>refresh((){})),icon:const Icon(Icons.video_library_outlined),label:const Text('Upload reference video (MP4 / MOV / WebM, max 50 MB)')),
@@ -440,7 +488,7 @@ class _WeddingInvitationScreenState extends State<WeddingInvitationScreen>{
         TextField(controller:photoUrl,decoration:const InputDecoration(labelText:'Uploaded invitation photo URL'),readOnly:true),
         SwitchListTile(value:rsvp,title:const Text('Enable RSVP field'),contentPadding:EdgeInsets.zero,onChanged:(v)=>refresh(()=>rsvp=v)),
       ]))),
-      actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('Cancel')),FilledButton(onPressed: recordingVoiceover ? null : () => Navigator.pop(ctx,true),child:const Text('Save draft'))],
+      actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('Cancel')),FilledButton(onPressed: recordingVoiceover || generatingAiCopy ? null : () => Navigator.pop(ctx,true),child:const Text('Save draft'))],
     )));
     if(ok!=true){
       if (recordingVoiceover) await voiceRecorder.stop();
