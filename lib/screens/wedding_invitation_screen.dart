@@ -390,6 +390,7 @@ class _WeddingInvitationScreenState extends State<WeddingInvitationScreen>{
       try {
         if (recordingVoiceover) {
           final stoppedPath = await voiceRecorder.stop();
+          refresh(() => recordingVoiceover = false);
           if (stoppedPath == null) throw Exception('Voice recording did not produce an audio file.');
           final audioFile = File(stoppedPath);
           if (await audioFile.length() > 20 * 1024 * 1024) {
