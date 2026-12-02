@@ -202,10 +202,10 @@ class _WeddingStudioHubState extends State<WeddingStudioHub> {
         Card(
           child: ListTile(
             leading: const Icon(Icons.video_library_outlined, color: Color(0xFF6F2438)),
-            title: const Text('Wedding Reels'),
-            subtitle: const Text('Render a vertical 9:16 MP4 from your saved wedding clips and music timeline'),
+            title: const Text('AI Wedding Reels'),
+            subtitle: const Text('Personalize a 9:16 wedding reel with couple photo, names and your saved clips'),
             trailing: const Icon(Icons.chevron_right),
-            onTap: () => _openProjectTool('Wedding Reels'),
+            onTap: () => _openProjectTool('AI Wedding Reels'),
           ),
         ),
         Card(
@@ -261,7 +261,7 @@ class _WeddingStudioHubState extends State<WeddingStudioHub> {
     final projectTitle = selected['title']?.toString() ?? 'Wedding project';
     if (title == 'AI Wedding Highlights') {
       await Navigator.of(context).push(MaterialPageRoute(builder: (_) => WeddingAiHighlightsScreen(projectId: projectId, projectTitle: projectTitle)));
-    } else if (title == 'Wedding Reels') {
+    } else if (title == 'AI Wedding Reels') {
       await Navigator.of(context).push(MaterialPageRoute(builder: (_) => WeddingReelsScreen(projectId: projectId, projectTitle: projectTitle)));
     }
   }
