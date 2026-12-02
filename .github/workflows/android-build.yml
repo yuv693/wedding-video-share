@@ -269,6 +269,10 @@ jobs:
                   s = s.replace("dependencies {", "dependencies {\n    " + dependency, 1)
               else:
                   s += "\ndependencies {\n    " + dependency + "\n}\n"
+          # Android Lint crashes inside Firebase Core's Kotlin source with an IDE parser NoSuchMethodError.
+          # Flutter analysis already ran above; skip only the broken lintVital task.
+          if "tasks.configureEach" not in s:
+              s += '\\ntasks.configureEach { if (name.startsWith("lintVital")) enabled = false }\\n'
           p.write_text(s)
           PY
           flutter build apk --release
