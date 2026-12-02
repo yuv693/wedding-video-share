@@ -440,7 +440,7 @@ class _WeddingInvitationScreenState extends State<WeddingInvitationScreen>{
         TextField(controller:photoUrl,decoration:const InputDecoration(labelText:'Uploaded invitation photo URL'),readOnly:true),
         SwitchListTile(value:rsvp,title:const Text('Enable RSVP field'),contentPadding:EdgeInsets.zero,onChanged:(v)=>refresh(()=>rsvp=v)),
       ]))),
-      actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('Cancel')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('Save draft'))],
+      actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('Cancel')),FilledButton(onPressed: recordingVoiceover ? null : () => Navigator.pop(ctx,true),child:const Text('Save draft'))],
     )));
     if(ok!=true){
       if (recordingVoiceover) await voiceRecorder.stop();
