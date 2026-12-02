@@ -377,7 +377,7 @@ class _WeddingInvitationScreenState extends State<WeddingInvitationScreen>{
           message.text = [
             copy['invitation_message'],
             copy['closing_line'],
-          ].where((value) => value != null && value.toString().trim().isNotEmpty).join('\\n\\n');
+          ].where((value) => value != null && value.toString().trim().isNotEmpty).join('\n\n');
           optionalWording.text = (copy['blessing_line'] ?? '').toString();
         });
       } catch (e) {
