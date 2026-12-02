@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
+import 'package:file_picker/file_picker.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:pro_video_editor/pro_video_editor.dart';
 import 'package:share_plus/share_plus.dart';
@@ -25,6 +26,7 @@ class _WeddingReelsScreenState extends State<WeddingReelsScreen> {
   final titleController = TextEditingController();
   final captionController = TextEditingController();
   bool warmFilter = false;
+  File? couplePhoto;
   List<Map<String,dynamic>> clips = [];
   List<Map<String,dynamic>> tracks = [];
 
@@ -46,6 +48,18 @@ class _WeddingReelsScreenState extends State<WeddingReelsScreen> {
     super.dispose();
   }
 
+  Future<void> _pickCouplePhoto() async {
+    try {
+      final result = await FilePicker.platform.pickFiles(type: FileType.image, allowMultiple: false);
+      final path = result?.files.single.path;
+      if (path == null) return;
+      if (!mounted) return;
+      setState(() => couplePhoto = File(path));
+    } catch (e) {
+      if (mounted) setState(() => error = 'Could not select couple photo: $e');
+    }
+  }
+
   Future<Uint8List?> _buildTextOverlay() async {
     final title = titleController.text.trim().isEmpty ? (presets[preset] ?? 'Wedding Highlights') : titleController.text.trim();
     final caption = captionController.text.trim();
@@ -57,6 +71,20 @@ class _WeddingReelsScreenState extends State<WeddingReelsScreen> {
       background,
     );
     var y = 1500.0;
+    if (couplePhoto != null && await couplePhoto!.exists()) {
+      final bytes = await couplePhoto!.readAsBytes();
+      final codec = await ui.instantiateImageCodec(bytes, targetWidth: 420, targetHeight: 420);
+      final frame = await codec.getNextFrame();
+      final photo = frame.image;
+      final destination = const ui.Rect.fromLTWH(350, 880, 380, 380);
+      final photoPaint = ui.Paint()..filterQuality = ui.FilterQuality.high;
+      canvas.save();
+      canvas.clipRRect(ui.RRect.fromRectAndRadius(destination, const ui.Radius.circular(190)));
+      canvas.drawImageRect(photo, ui.Rect.fromLTWH(0, 0, photo.width.toDouble(), photo.height.toDouble()), destination, photoPaint);
+      canvas.restore();
+      photo.dispose();
+      codec.dispose();
+    }
     final titlePainter = TextPainter(
       text: TextSpan(text: title, style: const TextStyle(color: Colors.white, fontSize: 62, fontWeight: FontWeight.w800)),
       textDirection: TextDirection.ltr,
@@ -231,6 +259,7 @@ class _WeddingReelsScreenState extends State<WeddingReelsScreen> {
             'title': titleController.text.trim().isEmpty ? presets[preset] : titleController.text.trim(),
             'caption': captionController.text.trim(),
             'warmFilter': warmFilter,
+            'couplePhotoIncluded': couplePhoto != null,
             'localExportName': output.split('/').last,
             'driveBackedUp': driveFileId != null,
           },
@@ -253,7 +282,7 @@ class _WeddingReelsScreenState extends State<WeddingReelsScreen> {
   Widget build(BuildContext context)=>Scaffold(
     appBar:AppBar(title:const Text('Wedding Reels • 9:16')),
     body:loading?const Center(child:CircularProgressIndicator()):ListView(padding:const EdgeInsets.all(16),children:[
-      const Text('Create a vertical 9:16 MP4 from your saved clip and music timeline. The export is stored on this device; source files remain unchanged.'),
+      const Text('Personalize your wedding reel with a couple photo, names and message. The app renders a vertical 9:16 MP4 from your saved wedding clips and music. Your source files remain unchanged.'),
       const SizedBox(height:12),
       DropdownButtonFormField<String>(
         initialValue:preset,
@@ -266,6 +295,15 @@ class _WeddingReelsScreenState extends State<WeddingReelsScreen> {
       const SizedBox(height:8),
       TextField(controller:captionController,maxLines:2,decoration:const InputDecoration(labelText:'Reel caption / message (optional)')),
       SwitchListTile(contentPadding:EdgeInsets.zero,value:warmFilter,onChanged:rendering?null:(v)=>setState(()=>warmFilter=v),title:const Text('Warm wedding colour filter')),
+      OutlinedButton.icon(
+        onPressed: rendering ? null : _pickCouplePhoto,
+        icon: const Icon(Icons.add_a_photo_outlined),
+        label: Text(couplePhoto == null ? 'Add bride / groom photo' : 'Change couple photo'),
+      ),
+      if (couplePhoto != null) Padding(
+        padding: const EdgeInsets.only(bottom: 8),
+        child: Text('Selected photo: ${couplePhoto!.path.split('/').last}'),
+      ),
       Text('Saved clips: ${clips.length} • Saved music tracks: ${tracks.length}'),
       FilledButton.icon(onPressed:rendering?null:renderReel,icon:const Icon(Icons.movie_creation_outlined),label:Text(rendering?'Rendering…':'Render vertical reel')),
       if(rendering)LinearProgressIndicator(value:progress==0?null:progress),
