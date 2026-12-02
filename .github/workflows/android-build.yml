@@ -266,9 +266,9 @@ jobs:
           dependency = 'coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")'
           if dependency not in s:
               if "dependencies {" in s:
-                  s = s.replace("dependencies {", "dependencies {\\n    " + dependency, 1)
+                  s = s.replace("dependencies {", "dependencies {\n    " + dependency, 1)
               else:
-                  s += "\\ndependencies {\\n    " + dependency + "\\n}\\n"
+                  s += "\ndependencies {\n    " + dependency + "\n}\n"
           p.write_text(s)
           PY
           flutter build apk --release
