@@ -24,6 +24,8 @@ class _WeddingReelsScreenState extends State<WeddingReelsScreen> {
   final _mediaSync = EditorMediaSyncService();
   String preset = 'couple_entry';
   final titleController = TextEditingController();
+  final brideNameController = TextEditingController();
+  final groomNameController = TextEditingController();
   final captionController = TextEditingController();
   bool warmFilter = false;
   File? couplePhoto;
@@ -44,6 +46,8 @@ class _WeddingReelsScreenState extends State<WeddingReelsScreen> {
   @override
   void dispose() {
     titleController.dispose();
+    brideNameController.dispose();
+    groomNameController.dispose();
     captionController.dispose();
     super.dispose();
   }
@@ -71,6 +75,9 @@ class _WeddingReelsScreenState extends State<WeddingReelsScreen> {
       background,
     );
     var y = 1500.0;
+    final brideName = brideNameController.text.trim();
+    final groomName = groomNameController.text.trim();
+    final coupleNames = [brideName, groomName].where((name) => name.isNotEmpty).join('  ♥  ');
     if (couplePhoto != null && await couplePhoto!.exists()) {
       final bytes = await couplePhoto!.readAsBytes();
       final codec = await ui.instantiateImageCodec(bytes, targetWidth: 420, targetHeight: 420);
@@ -84,6 +91,16 @@ class _WeddingReelsScreenState extends State<WeddingReelsScreen> {
       canvas.restore();
       photo.dispose();
       codec.dispose();
+    }
+    if (coupleNames.isNotEmpty) {
+      final namesPainter = TextPainter(
+        text: TextSpan(text: coupleNames, style: const TextStyle(color: Color(0xFFFFD9A8), fontSize: 48, fontWeight: FontWeight.w700)),
+        textDirection: TextDirection.ltr,
+        textAlign: TextAlign.center,
+        maxLines: 1,
+      )..layout(maxWidth: 920);
+      namesPainter.paint(canvas, Offset((1080 - namesPainter.width) / 2, y));
+      y += namesPainter.height + 14;
     }
     final titlePainter = TextPainter(
       text: TextSpan(text: title, style: const TextStyle(color: Colors.white, fontSize: 62, fontWeight: FontWeight.w800)),
@@ -257,6 +274,8 @@ class _WeddingReelsScreenState extends State<WeddingReelsScreen> {
             'clipCount': available.length,
             'audioTrackCount': audio.length,
             'title': titleController.text.trim().isEmpty ? presets[preset] : titleController.text.trim(),
+            'brideName': brideNameController.text.trim(),
+            'groomName': groomNameController.text.trim(),
             'caption': captionController.text.trim(),
             'warmFilter': warmFilter,
             'couplePhotoIncluded': couplePhoto != null,
@@ -291,6 +310,10 @@ class _WeddingReelsScreenState extends State<WeddingReelsScreen> {
         onChanged:rendering?null:(v)=>setState(()=>preset=v??preset),
       ),
       const SizedBox(height:12),
+      TextField(controller:brideNameController,textCapitalization:TextCapitalization.words,decoration:const InputDecoration(labelText:'Bride name (optional)')),
+      const SizedBox(height:8),
+      TextField(controller:groomNameController,textCapitalization:TextCapitalization.words,decoration:const InputDecoration(labelText:'Groom name (optional)')),
+      const SizedBox(height:8),
       TextField(controller:titleController,decoration:const InputDecoration(labelText:'Reel title (optional; preset title is used if blank)')),
       const SizedBox(height:8),
       TextField(controller:captionController,maxLines:2,decoration:const InputDecoration(labelText:'Reel caption / message (optional)')),
