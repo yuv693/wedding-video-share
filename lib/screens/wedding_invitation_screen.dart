@@ -283,14 +283,20 @@ class _WeddingInvitationScreenState extends State<WeddingInvitationScreen>{
       final audioTracks = <VideoAudioTrack>[];
       final voiceoverPath = (details['voiceover_path'] ?? '').toString().trim();
       if (voiceoverPath.isNotEmpty) {
-        final voiceoverFile = File(voiceoverPath);
-        if (!await voiceoverFile.exists()) {
-          throw Exception('The recorded voice is not available on this phone. Record it again before creating the video.');
+        final user = supabase.auth.currentUser;
+        if (user == null || !voiceoverPath.startsWith('${user.id}/')) {
+          throw Exception('The invitation voice message is not linked to your account. Record it again.');
         }
-        if (await voiceoverFile.length() > 20 * 1024 * 1024) {
-          throw Exception('Recorded voice audio exceeds the 20 MB limit.');
+        final signedUrl = await supabase.storage
+            .from('wedding-invitation-voiceovers')
+            .createSignedUrl(voiceoverPath, 3600);
+        final voiceResponse = await http.get(Uri.parse(signedUrl)).timeout(const Duration(seconds: 40));
+        if (voiceResponse.statusCode != 200 || voiceResponse.bodyBytes.length > 20 * 1024 * 1024) {
+          throw Exception('Could not download the saved voice message or it exceeds 20 MB.');
         }
-        audioTracks.add(VideoAudioTrack(path: voiceoverPath, volume: 1.0));
+        final voiceFile = File('${directory.path}/invitation-${stamp}-voiceover.m4a');
+        await voiceFile.writeAsBytes(voiceResponse.bodyBytes, flush: true);
+        audioTracks.add(VideoAudioTrack(path: voiceFile.path, volume: 1.0));
       }
       final musicUrl = (details['music_url'] ?? '').toString().trim();
       if (musicUrl.isNotEmpty) {
@@ -350,7 +356,16 @@ class _WeddingInvitationScreenState extends State<WeddingInvitationScreen>{
             await audioFile.delete();
             throw Exception('Voice recording must be 20 MB or smaller.');
           }
-          refresh(() { recordingVoiceover = false; voiceoverPath = stoppedPath; });
+          final user = supabase.auth.currentUser;
+          if (user == null) throw Exception('Please sign in again before saving your voice message.');
+          final storagePath = '${user.id}/${DateTime.now().microsecondsSinceEpoch}.m4a';
+          await supabase.storage.from('wedding-invitation-voiceovers').upload(
+            storagePath,
+            audioFile,
+            fileOptions: const FileOptions(contentType: 'audio/mp4', upsert: false),
+          );
+          await audioFile.delete();
+          refresh(() { recordingVoiceover = false; voiceoverPath = storagePath; });
         } else {
           if (!await voiceRecorder.hasPermission()) throw Exception('Microphone permission was not granted.');
           final directory = await getApplicationDocumentsDirectory();
@@ -420,7 +435,7 @@ class _WeddingInvitationScreenState extends State<WeddingInvitationScreen>{
           icon: Icon(recordingVoiceover ? Icons.stop_circle_outlined : Icons.mic_none),
           label: Text(recordingVoiceover ? 'Stop voice recording' : 'Record your invitation voice'),
         ),
-        if (voiceoverPath != null) const Text('Voice message recorded on this phone • it will be mixed into the invitation video.'),
+        if (voiceoverPath != null) const Text('Voice message uploaded securely • it will be mixed into the invitation video.'),
         OutlinedButton.icon(onPressed:()=>_chooseInvitationPhoto(photoUrl,()=>refresh((){})),icon:const Icon(Icons.photo_library_outlined),label:const Text('Choose and upload couple photo')),
         TextField(controller:photoUrl,decoration:const InputDecoration(labelText:'Uploaded invitation photo URL'),readOnly:true),
         SwitchListTile(value:rsvp,title:const Text('Enable RSVP field'),contentPadding:EdgeInsets.zero,onChanged:(v)=>refresh(()=>rsvp=v)),
@@ -539,7 +554,7 @@ class _WeddingInvitationScreenState extends State<WeddingInvitationScreen>{
                 OutlinedButton.icon(onPressed: () => _chooseReferenceVideo(referenceVideoPath, () => refresh(() {})), icon: const Icon(Icons.video_library_outlined), label: const Text('Upload reference video (MP4 / MOV / WebM, max 50 MB)')),
                 TextField(controller: referenceVideoPath, decoration: const InputDecoration(labelText: 'Private uploaded reference video'), readOnly: true),
                 TextField(controller: musicUrl, decoration: const InputDecoration(labelText: 'Optional music URL (uploaded / licensed audio)'), keyboardType: TextInputType.url),
-                TextField(controller: voiceoverPath, readOnly: true, decoration: const InputDecoration(labelText: 'Recorded voice message (saved on this phone)')),
+                TextField(controller: voiceoverPath, readOnly: true, decoration: const InputDecoration(labelText: 'Recorded voice message (private cloud storage)')),
                 OutlinedButton.icon(onPressed: () => _chooseInvitationPhoto(photoUrl, () => refresh(() {})), icon: const Icon(Icons.photo_library_outlined), label: const Text('Choose and upload couple photo')),
                 TextField(controller: photoUrl, decoration: const InputDecoration(labelText: 'Uploaded invitation photo URL'), readOnly: true),
                 SwitchListTile(
