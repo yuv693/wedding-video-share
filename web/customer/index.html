@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="Wedding Video Share customer web portal">
+<title>Wedding Video Share · Customer Portal</title>
+<style>
+:root{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#30212a;background:#fffaf6;--wine:#70243b;--muted:#75666d;--line:#eadfe4}
+*{box-sizing:border-box}body{margin:0}header{background:#70243b;color:#fff;padding:24px max(20px,calc((100% - 1080px)/2))}header strong{font-family:Georgia,serif;font-size:24px}main{width:min(1080px,calc(100% - 32px));margin:34px auto}.panel{background:#fff;border:1px solid var(--line);border-radius:16px;padding:24px;margin:16px 0;box-shadow:0 8px 28px #70243b0b}.narrow{max-width:480px;margin:40px auto}h1,h2{color:var(--wine)}p{color:var(--muted);line-height:1.55}label{display:block;font-weight:650;margin:14px 0 6px}input{width:100%;padding:13px;border:1px solid #cdbbc3;border-radius:9px;font:inherit}button{border:0;border-radius:9px;background:var(--wine);color:#fff;font-weight:700;padding:13px 18px;cursor:pointer;margin-top:14px}button:disabled{opacity:.55;cursor:wait}.muted{color:var(--muted);font-size:14px}.status{margin-top:12px;white-space:pre-wrap;color:#8c2743}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px}.stat{background:#fff8fb;border:1px solid var(--line);padding:16px;border-radius:12px}.stat b{display:block;color:var(--wine);font-size:22px}.hidden{display:none}.toprow{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:10px;border-bottom:1px solid var(--line);font-size:14px;overflow-wrap:anywhere}footer{text-align:center;padding:30px;color:var(--muted);font-size:13px}@media(max-width:600px){.panel{padding:18px}main{margin:20px auto}}
+</style>
+</head>
+<body>
+<header><strong>Wedding Video Share</strong><div class="muted" style="color:#f3dfe7">Customer web portal · PC and mobile browser</div></header>
+<main>
+<section id="login" class="panel narrow">
+<h1>Recover your customer account</h1>
+<p>Use the verified email address already linked to your Wedding Video Share account. We will send a six-digit sign-in code. This portal does not create a new customer account.</p>
+<label for="email">Verified email address</label><input id="email" type="email" autocomplete="email" placeholder="you@example.com">
+<div id="codeWrap" class="hidden"><label for="code">Six-digit email code</label><input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="123456"></div>
+<button id="send">Send sign-in code</button><button id="verify" class="hidden">Verify and open account</button>
+<div id="loginStatus" class="status" role="status" aria-live="polite"></div>
+<p class="muted">For security, only an existing verified customer account can sign in.</p>
+</section>
+<section id="dashboard" class="hidden">
+<div class="toprow"><div><h1>Your wedding workspace</h1><p id="accountEmail"></p></div><button id="logout">Sign out</button></div>
+<div class="grid">
+<div class="stat"><span class="muted">Wedding order</span><b id="orderStatus">—</b></div>
+<div class="stat"><span class="muted">Payment status</span><b id="paymentStatus">—</b></div>
+<div class="stat"><span class="muted">Uploaded videos</span><b id="videoCount">0</b></div>
+</div>
+<div class="panel"><h2>Wedding videos</h2><p class="muted">This first browser release shows your saved upload records. Video upload, editing, QR sharing and payment actions are not enabled in this portal yet; continue using the Android app for those actions.</p><div id="videos">No upload records found.</div></div>
+<div class="panel"><h2>Recent notifications</h2><div id="notifications">No notifications.</div></div>
+<div id="loadStatus" class="status" role="status" aria-live="polite"></div>
+</section>
+</main>
+<footer>Wedding Video Share · Your account data is loaded securely from the existing service.</footer>
+<script type="module">
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+const supabase = createClient('https://mnaswhizatnwfwmjmtvm.supabase.co','sb_publishable_BwuKkASTfQuapaf1vnIAig_6sR9AGpW');
+const $ = id => document.getElementById(id);
+let currentOrder = null;
+function status(id,message){$(id).textContent=message||''}
+function safe(value){return value==null?'—':String(value)}
+function showDashboard(user){$('login').classList.add('hidden');$('dashboard').classList.remove('hidden');$('accountEmail').textContent=user.email||'Signed-in customer';}
+function showLogin(){$('dashboard').classList.add('hidden');$('login').classList.remove('hidden');}
+async function loadAccount(){
+ status('loadStatus','Loading your saved wedding account…');
+ try{
+  const {data:order,error:orderError}=await supabase.from('wedding_orders').select('id,payment_status,upload_locked,workflow_status').maybeSingle();
+  if(orderError)throw orderError;
+  currentOrder=order;
+  $('orderStatus').textContent=order?(order.workflow_status|| (order.upload_locked?'Completed':'Active')):'No order yet';
+  $('paymentStatus').textContent=order?safe(order.payment_status):'Not started';
+  let videos=[];
+  if(order){
+   const result=await supabase.from('wedding_videos').select('original_filename,file_size_bytes,upload_status,created_at').eq('order_id',order.id).order('created_at',{ascending:false});
+   if(result.error)throw result.error;videos=result.data||[];
+  }
+  $('videoCount').textContent=String(videos.length);
+  if(!videos.length){$('videos').textContent='No uploaded video records found.';}
+  else{
+   const table=document.createElement('table');const head=document.createElement('tr');
+   ['File','Status','Size'].forEach(v=>{const th=document.createElement('th');th.textContent=v;head.append(th)});
+   const thead=document.createElement('thead');thead.append(head);table.append(thead);
+   const tbody=document.createElement('tbody');
+   videos.forEach(v=>{const tr=document.createElement('tr');[v.original_filename,v.upload_status, v.file_size_bytes==null?'—':(Number(v.file_size_bytes)/1048576).toFixed(1)+' MB'].forEach(val=>{const td=document.createElement('td');td.textContent=safe(val);tr.append(td)});tbody.append(tr)});
+   table.append(tbody);$('videos').replaceChildren(table);
+  }
+  const n=await supabase.from('customer_notifications').select('title,message,created_at').order('created_at',{ascending:false}).limit(5);
+  if(n.error)throw n.error;
+  const list=document.createElement('ul');(n.data||[]).forEach(item=>{const li=document.createElement('li');const strong=document.createElement('strong');strong.textContent=safe(item.title);li.append(strong,document.createTextNode(' — '+safe(item.message)));list.append(li)});
+  $('notifications').replaceChildren(list);if(!(n.data||[]).length)$('notifications').textContent='No notifications.';
+  status('loadStatus','Account records loaded.');
+ }catch(e){status('loadStatus','Could not load account data. Check that your existing account is active and try again. '+(e.message||''));}
+}
+$('send').addEventListener('click',async()=>{
+ const email=$('email').value.trim().toLowerCase();if(!email){status('loginStatus','Enter your verified email address.');return}
+ $('send').disabled=true;status('loginStatus','Sending sign-in code…');
+ const {error}=await supabase.auth.signInWithOtp({email,options:{shouldCreateUser:false}});
+ $('send').disabled=false;
+ if(error){status('loginStatus',error.message);return}
+ $('codeWrap').classList.remove('hidden');$('verify').classList.remove('hidden');$('send').classList.add('hidden');status('loginStatus','Code sent. Check your email.');
+});
+$('verify').addEventListener('click',async()=>{
+ const email=$('email').value.trim().toLowerCase(),token=$('code').value.trim();
+ if(!/^\d{6}$/.test(token)){status('loginStatus','Enter the six-digit code.');return}
+ $('verify').disabled=true;status('loginStatus','Verifying…');
+ const {data,error}=await supabase.auth.verifyOtp({email,token,type:'email'});
+ $('verify').disabled=false;
+ if(error){status('loginStatus',error.message);return}
+ if(!data.user){status('loginStatus','Could not verify this account.');return}
+ showDashboard(data.user);await loadAccount();
+});
+$('logout').addEventListener('click',async()=>{await supabase.auth.signOut();showLogin();});
+supabase.auth.onAuthStateChange((_event,session)=>{if(session?.user){showDashboard(session.user);loadAccount()}else showLogin()});
+const {data:{session}}=await supabase.auth.getSession();if(session?.user){showDashboard(session.user);await loadAccount()}
+</script>
+</body>
+</html>
