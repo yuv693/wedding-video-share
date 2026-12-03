@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="description" content="Wedding Video Share customer web portal">
+<meta name="description" content="Wedding Video Share customer portal for mobile, tablet and desktop"><meta name="theme-color" content="#70243b"><meta name="application-name" content="Wedding Video Share"><link rel="manifest" href="./manifest.webmanifest"><link rel="icon" href="./icons/icon.svg" type="image/svg+xml">
 <title>Wedding Video Share · Customer Portal</title>
 <style>
 :root{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#30212a;background:#fffaf6;--wine:#70243b;--muted:#75666d;--line:#eadfe4}
@@ -250,6 +250,19 @@ $('createShare').addEventListener('click',async()=>{
 $('logout').addEventListener('click',async()=>{await supabase.auth.signOut();showLogin();});
 supabase.auth.onAuthStateChange((_event,session)=>{if(session?.user){showDashboard(session.user);loadAccount(session.user)}else showLogin()});
 const {data:{session}}=await supabase.auth.getSession();if(session?.user){showDashboard(session.user);await loadAccount(session.user)}
+let installPrompt=null;
+const installButton=document.getElementById('installApp');
+window.addEventListener('beforeinstallprompt',event=>{
+ event.preventDefault();installPrompt=event;installButton.classList.remove('hidden');
+});
+installButton.addEventListener('click',async()=>{
+ if(!installPrompt){status('loginStatus','Browser menu se “Install app” ya “Add to Home Screen” select karein.');return}
+ installPrompt.prompt();await installPrompt.userChoice;installPrompt=null;installButton.classList.add('hidden');
+});
+window.addEventListener('appinstalled',()=>{installButton.classList.add('hidden');installPrompt=null});
+if('serviceWorker' in navigator && location.protocol==='https:'){
+ window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
+}
 </script>
 </body>
 </html>
