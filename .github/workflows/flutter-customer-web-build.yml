@@ -1,0 +1,47 @@
+name: Flutter Customer Web Build
+
+on:
+  push:
+    branches:
+      - feature/unified-wedding-share-free-modules
+    paths:
+      - "lib/**"
+      - "web/**"
+      - "pubspec.yaml"
+      - "pubspec.lock"
+      - ".github/workflows/flutter-customer-web-build.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-customer-web:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout feature branch
+        uses: actions/checkout@v4
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Enable Flutter web
+        run: flutter config --enable-web
+      - name: Install dependencies
+        run: flutter pub get
+      - name: Analyze app
+        run: flutter analyze lib --no-pub --no-fatal-infos
+      - name: Build the same Flutter customer app for web
+        run: flutter build web --release
+      - name: Upload Flutter web build
+        uses: actions/upload-artifact@v4
+        with:
+          name: wedding-video-share-flutter-web
+          path: build/web/
+          if-no-files-found: error
