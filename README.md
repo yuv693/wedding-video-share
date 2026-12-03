@@ -3,12 +3,12 @@
 Flutter Android app for private wedding-video sharing and independent wedding tools.
 
 ## Product and pricing rules
-- The only customer payment is ₹290 for the **Share Video** action.
+- The only customer payment is ₹299 for the **Share Video** action.
 - Video upload is free.
 - Every other Wedding Studio feature/module is free: QR Wedding Album, Photographer Studio Portal, Video Editor, AI Wedding Highlights, Digital Invitations, Family Albums, Wedding Reels, Instagram share/export tools and customer support tools.
 - Customers can open and use each feature independently. They do not have to buy or activate a bundle, and there are no per-module or per-feature charges.
 - Do not add any additional payment screen, subscription, unlock fee or add-on charge for these modules.
-- The ₹290 charge is shown only at the point where the customer chooses to share their uploaded wedding video.
+- The ₹299 charge is shown only at the point where the customer chooses to share their uploaded wedding video.
 - The app must not claim that a feature is Live until its real backend workflow, permissions and acceptance tests have passed.
 
 ## Media and sharing rules
@@ -17,12 +17,12 @@ Flutter Android app for private wedding-video sharing and independent wedding to
 - The app never deletes the original video from the phone.
 - The customer must explicitly consent before any Drive copy is deleted. Without consent, retain it.
 - Upload locks only after the server verifies the full receiver transfer.
-- Razorpay must confirm the ₹290 payment server-side (signature + captured payment / webhook).
+- Razorpay must confirm the ₹299 payment server-side (signature + captured payment / webhook).
 - A verified Razorpay payment remains pending until the admin manually approves it in Wedding Studio Admin.
 - Only after admin approval, create the private receiver link and six-digit PIN.
 
 ## Unified application structure
-Keep one Wedding Video Share app and one customer account/workspace. Preserve the existing upload and ₹290 share-payment flow while integrating the older upload/share workflow with the newer Wedding Studio modules. Do not create duplicate app shells, duplicate customer records, or parallel payment systems. Each module must have its own entry point and may be used without opening the other modules.
+Keep one Wedding Video Share app and one customer account/workspace. Preserve the existing upload and ₹299 share-payment flow while integrating the older upload/share workflow with the newer Wedding Studio modules. Do not create duplicate app shells, duplicate customer records, or parallel payment systems. Each module must have its own entry point and may be used without opening the other modules.
 
 ## Current app flow
 1. Welcome page creates a private Supabase anonymous customer session. No Supabase Google sign-in is used.
@@ -30,7 +30,7 @@ Keep one Wedding Video Share app and one customer account/workspace. Preserve th
 3. Customer connects Google Drive separately using Drive OAuth.
 4. Customer uploads one video to their own Drive using resumable upload.
 5. Customer may use the free Wedding Studio modules independently.
-6. When ready to share the uploaded video, the customer taps **Share Video – Pay ₹290** and pays through Razorpay.
+6. When ready to share the uploaded video, the customer taps **Share Video – Pay ₹299** and pays through Razorpay.
 7. The server verifies the Razorpay payment; the order then waits for manual admin approval.
 8. Admin reviews the verified payment in Wedding Studio Admin and approves it.
 9. Only after approval, the app creates a private receiver link and six-digit PIN.
