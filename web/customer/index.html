@@ -29,7 +29,7 @@
 <div class="stat"><span class="muted">Payment status</span><b id="paymentStatus">—</b></div>
 <div class="stat"><span class="muted">Uploaded videos</span><b id="videoCount">0</b></div>
 </div>
-<div class="panel"><h2>Upload wedding videos</h2><p class="muted">Files upload directly to your own connected Google Drive. Your Drive quota applies. Up to 10 video files per wedding order.</p><input id="videoFiles" type="file" accept="video/*" multiple><button id="uploadVideos">Upload selected videos</button><div id="uploadStatus" class="status" role="status" aria-live="polite"></div></div>
+<div class="panel"><h2>Google Drive</h2><p class="muted">Connect the Google account where your wedding videos should be stored. Files remain in your Drive and use your storage quota.</p><button id="connectDrive">Connect Google Drive</button><div id="driveStatus" class="status" role="status" aria-live="polite"></div></div>\n<div class="panel"><h2>Upload wedding videos</h2><p class="muted">Files upload directly to your own connected Google Drive. Your Drive quota applies. Up to 10 video files per wedding order.</p><input id="videoFiles" type="file" accept="video/*" multiple><button id="uploadVideos">Upload selected videos</button><div id="uploadStatus" class="status" role="status" aria-live="polite"></div></div>
 <div class="panel"><h2>Wedding videos</h2><div id="videos">No upload records found.</div><button id="createShare">Create private QR/share link</button><div id="shareResult" class="status" role="status" aria-live="polite"></div><p class="muted">The private link and six-digit PIN are shown once. Share the PIN separately.</p></div>
 <div class="panel"><h2>Recent notifications</h2><div id="notifications">No notifications.</div></div>
 <div id="loadStatus" class="status" role="status" aria-live="polite"></div>
@@ -50,7 +50,7 @@ async function loadAccount(user){
  try{
   const {data:order,error:orderError}=await supabase.from('wedding_orders').select('id,payment_status,upload_locked,workflow_status').eq('customer_id',user.id).maybeSingle();
   if(orderError)throw orderError;
-  currentOrder=order;
+  currentOrder=order;await refreshDriveStatus();
   $('orderStatus').textContent=order?(order.workflow_status|| (order.upload_locked?'Completed':'Active')):'No order yet';
   $('paymentStatus').textContent=order?safe(order.payment_status):'Not started';
   let videos=[];
@@ -109,7 +109,25 @@ async function uploadOne(file,orderId,index,total){
  const {data:done,error:doneError}=await supabase.functions.invoke('google-drive-storage',{body:{action:'finalize_upload',orderId,fileId}});
  if(doneError||!done?.ok)throw new Error(done?.error||doneError?.message||'Could not verify the uploaded video');
 }
-$('uploadVideos').addEventListener('click',async()=>{
+
+$('connectDrive').addEventListener('click',async()=>{
+ $('connectDrive').disabled=true;status('driveStatus','Preparing secure Google authorization…');
+ try{
+  const {data,error}=await supabase.functions.invoke('google-drive-oauth',{body:{action:'start'}});
+  if(error||!data?.ok||!data.authorizationUrl)throw new Error(data?.error||error?.message||'Google Drive connection is not configured.');
+  window.open(data.authorizationUrl,'_blank','noopener,noreferrer');
+  status('driveStatus','Google authorization opened in a new tab. Complete permission, return here and refresh the Drive status.');
+ }catch(e){status('driveStatus','Could not connect Google Drive: '+(e.message||e));}
+ finally{$('connectDrive').disabled=false}
+});
+async function refreshDriveStatus(){
+ try{
+  const {data,error}=await supabase.functions.invoke('google-drive-storage',{body:{action:'quota'}});
+  if(error||!data?.ok){status('driveStatus','Google Drive is not connected yet.');return}
+  status('driveStatus','Connected: '+data.email+' · Available: '+(data.availableBytes==null?'Quota not reported':(data.availableBytes/1073741824).toFixed(2)+' GB'));
+ }catch(_){status('driveStatus','Google Drive status is unavailable.')}
+}
+\n$('uploadVideos').addEventListener('click',async()=>{
  if(!currentOrder){status('uploadStatus','A wedding order is not available on this account yet.');return}
  const files=Array.from($('videoFiles').files||[]);
  if(!files.length){status('uploadStatus','Choose at least one video first.');return}
