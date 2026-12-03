@@ -92,7 +92,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('Start another wedding?'),
-        content: const Text('This creates a separate customer account for a new wedding. The new account needs its own ₹290 payment. Your completed wedding remains saved in the previous account. Your saved Google Drive connection will be reused.'),
+        content: const Text('This creates a separate customer account for a new wedding. The new account needs its own ₹299 payment. Your completed wedding remains saved in the previous account. Your saved Google Drive connection will be reused.'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancel')),
           FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Create new account')),
@@ -300,7 +300,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       return;
     }
     if (_order?['payment_status'] == 'paid') {
-      setState(() => _status = 'Your ₹290 payment is already approved. No second payment is needed.');
+      setState(() => _status = 'Your ₹299 payment is already approved. No second payment is needed.');
       return;
     }
     setState(() { _busy = true; _status = null; });
@@ -329,8 +329,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           }
           await _loadOrder();
           if (mounted) setState(() => _status = verified['approved'] == true
-            ? '₹290 Razorpay payment approved. Your private sharing is ready.'
-            : '₹290 Razorpay payment verified by the server. Your sharing is being prepared.');
+            ? '₹299 Razorpay payment approved. Your private sharing is ready.'
+            : '₹299 Razorpay payment verified by the server. Your sharing is being prepared.');
         } catch (e) {
           if (mounted) setState(() => _status = 'Payment received by Razorpay; server verification is pending. Tap Refresh shortly. Do not pay again. ($e)');
         } finally {
@@ -353,7 +353,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       });
       checkout.open({
         'key': keyId,
-        'amount': 29000,
+        'amount': 29900,
         'currency': 'INR',
         'name': 'Wedding Video Share',
         'description': 'One wedding video upload and share',
@@ -745,14 +745,14 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   const Text('Your Wedding', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
                   const SizedBox(height: 6),
-                  const Text('₹290  •  One-Wedding Plan'),
+                  const Text('₹299  •  One-Wedding Plan'),
                   const Text('Upload up to 10 wedding videos, each up to 40 GB.'),
                   const Text('Maximum video size: 40 GB (decimal).'),
                   const SizedBox(height: 12),
                   if (paid)
                     const Row(children: [Icon(Icons.verified, color: Colors.green), SizedBox(width: 8), Text('Payment verified by server')])
                   else
-                    const Text('Upload your wedding video first. Pay ₹290 only when you are ready to share it.\nRecovery email is optional.'),
+                    const Text('Upload your wedding video first. Pay ₹299 only when you are ready to share it.\nRecovery email is optional.'),
                   if (_order != null) ...[
                     const SizedBox(height: 8),
                     Text('Order status: ${_order!['payment_status'] ?? 'pending'}'),
@@ -855,7 +855,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     const Text('A private link, ready to send.', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
                     const SizedBox(height: 8),
-                    const Text("Pay ₹290 to unlock private sharing. After the receiver's full video transfer is verified by our server, the Google Drive copy will be automatically deleted if you confirm below. Your phone original is never deleted."),
+                    const Text("Pay ₹299 to unlock private sharing. After the receiver's full video transfer is verified by our server, the Google Drive copy will be automatically deleted if you confirm below. Your phone original is never deleted."),
                     const SizedBox(height: 12),
                     CheckboxListTile(
                       contentPadding: EdgeInsets.zero,
@@ -871,7 +871,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                         child: FilledButton.icon(
                           onPressed: _busy || _uploading ? null : _startRazorpayPayment,
                           icon: const Icon(Icons.payment_rounded),
-                          label: const Text('Pay ₹290 with Razorpay'),
+                          label: const Text('Pay ₹299 with Razorpay'),
                           style: FilledButton.styleFrom(backgroundColor: burgundy),
                         ),
                       ),
