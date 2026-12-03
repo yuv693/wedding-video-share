@@ -100,7 +100,7 @@ async function uploadOne(file,orderId,index,total){
  const chunkSize=start.chunkSizeBytes||8388608;let offset=0;let fileId=null;
  while(offset<file.size){
   const end=Math.min(offset+chunkSize,file.size),chunk=file.slice(offset,end);
-  const response=await fetch(start.uploadUrl,{method:'PUT',headers:{'Content-Length':String(end-offset),'Content-Range':`bytes ${offset}-${end-1}/${file.size}`},body:chunk});
+  const response=await fetch(start.uploadUrl,{method:'PUT',headers:{'Content-Range':`bytes ${offset}-${end-1}/${file.size}`},body:chunk});
   if(response.status===308){offset=end;$('uploadStatus').textContent=`Uploading ${index+1}/${total}: ${file.name} · ${Math.round(offset/file.size*100)}%`;continue}
   if(!response.ok)throw new Error('Google Drive upload failed (HTTP '+response.status+').');
   const meta=await response.json();fileId=meta.id;offset=end;
@@ -120,7 +120,7 @@ $('uploadVideos').addEventListener('click',async()=>{
   status('uploadStatus','Connected Google Drive: '+quota.email);
   for(let i=0;i<files.length;i++)await uploadOne(files[i],currentOrder.id,i,files.length);
   status('uploadStatus','All selected videos uploaded and verified in your Google Drive.');
-  $('videoFiles').value='';await loadAccount(supabase.auth.getUser().then(x=>x.data.user));
+  $('videoFiles').value='';const {data:{user}}=await supabase.auth.getUser();if(user)await loadAccount(user);
  }catch(e){status('uploadStatus','Upload stopped: '+(e.message||e));}
  finally{$('uploadVideos').disabled=false}
 });
