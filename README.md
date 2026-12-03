@@ -37,6 +37,14 @@ Keep one Wedding Video Share app and one customer account/workspace. Preserve th
 10. The receiver enters the PIN and downloads the video. The server verifies the full streamed byte count.
 11. After a complete verified transfer, the upload slot is locked. The Drive copy is deleted only if the customer gave explicit consent; otherwise it is retained.
 
+## Lightweight prompt-based reel creation
+
+- Wedding Reels includes a ChatGPT-style prompt helper that runs locally with simple prompt-to-edit rules; it does not call ChatGPT/OpenAI or download a large model.
+- The helper maps the customer's description to an existing wedding edit preset, title, caption and optional warm colour filter.
+- Export renders an MP4 from the customer's saved timeline clips and audio on the Android device using the existing video editor dependency.
+- This is prompt-assisted editing, not text-to-video generation. It does not invent new footage. The actual MP4 export still requires saved clips and music where desired.
+- No Hugging Face hosted inference or paid AI API is required for this path. Rendering uses the customer's device storage, CPU/GPU and battery.
+
 ## Implementation status
 Deployed functions and UI routes are not proof that every third-party integration or complete journey has passed real-device testing. Mark modules as Live only after backend, permissions, security and end-to-end acceptance tests pass.
 
