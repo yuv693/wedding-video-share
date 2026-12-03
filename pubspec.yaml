@@ -28,6 +28,7 @@ dependencies:
   flutter_secure_storage: ^9.2.4
   gal: ^2.3.3
   record: ^6.2.1
+  shared_preferences: ^2.3.2
 
 dev_dependencies:
   flutter_test:
