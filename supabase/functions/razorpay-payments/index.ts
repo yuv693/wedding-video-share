@@ -47,14 +47,14 @@ Deno.serve(async (req) => {
         const payment = event.payload?.payment?.entity;
         const gatewayOrderId = payment?.order_id;
         const paymentId = payment?.id;
-        if (typeof gatewayOrderId !== "string" || typeof paymentId !== "string" || Number(payment.amount) !== 29000 || payment.currency !== "INR") return json({ error: "INVALID_PAYMENT_EVENT" }, 400);
+        if (typeof gatewayOrderId !== "string" || typeof paymentId !== "string" || Number(payment.amount) !== 29900 || payment.currency !== "INR") return json({ error: "INVALID_PAYMENT_EVENT" }, 400);
         const { data: tx, error } = await admin.from("payment_transactions").select("id,order_id,customer_id,status,gateway,amount_paise,currency").eq("gateway_order_id", gatewayOrderId).eq("gateway", "razorpay").maybeSingle();
         if (error || !tx) return json({ error: "PAYMENT_ORDER_NOT_FOUND" }, 404);
-        if (tx.gateway !== "razorpay" || Number(tx.amount_paise) !== 29000 || tx.currency !== "INR") return json({ error: "PAYMENT_TRANSACTION_MISMATCH" }, 409);
+        if (tx.gateway !== "razorpay" || Number(tx.amount_paise) !== 29900 || tx.currency !== "INR") return json({ error: "PAYMENT_TRANSACTION_MISMATCH" }, 409);
         if (tx.status !== "verified") {
           const { error: txUpdateError } = await admin.from("payment_transactions").update({ status: "verified", gateway_payment_id: paymentId, verified_at: new Date().toISOString(), gateway_payload: { event: event.event, payment_id: paymentId } }).eq("id", tx.id);
           if (txUpdateError) return json({ error: "PAYMENT_RECORD_UPDATE_FAILED" }, 500);
-          await admin.from("audit_events").insert({ actor_user_id: tx.customer_id, order_id: tx.order_id, event_type: "razorpay_payment_auto_approved", event_data: { gateway: "razorpay", payment_id: paymentId, amount_paise: 29000 } });
+          await admin.from("audit_events").insert({ actor_user_id: tx.customer_id, order_id: tx.order_id, event_type: "razorpay_payment_auto_approved", event_data: { gateway: "razorpay", payment_id: paymentId, amount_paise: 29900 } });
         }
         const { error: orderUpdateError } = await admin.from("wedding_orders").update({
           payment_status: "paid", workflow_status: "video_ready_to_share"
@@ -109,7 +109,7 @@ Deno.serve(async (req) => {
           headers: { "Authorization": "Basic " + btoa(cfg.keyId + ":" + cfg.keySecret) },
         });
         const payment = await paymentResponse.json();
-        if (!paymentResponse.ok || payment.order_id !== gatewayOrderId || payment.status !== "captured" || Number(payment.amount) !== 29000 || payment.currency !== "INR") {
+        if (!paymentResponse.ok || payment.order_id !== gatewayOrderId || payment.status !== "captured" || Number(payment.amount) !== 29900 || payment.currency !== "INR") {
           return json({ error: "PAYMENT_NOT_CAPTURED_OR_AMOUNT_MISMATCH" }, 409);
         }
         const { data: tx, error: txLookupError } = await admin.from("payment_transactions")
@@ -126,7 +126,7 @@ Deno.serve(async (req) => {
           payment_status: "paid", workflow_status: "video_ready_to_share",
         }).eq("id", tx.order_id).eq("customer_id", customerId);
         if (orderUpdateError) throw new Error("ORDER_PAYMENT_UPDATE_FAILED");
-        await admin.from("audit_events").insert({ actor_user_id: customerId, order_id: tx.order_id, event_type: "razorpay_payment_auto_approved", event_data: { gateway: "razorpay", payment_id: paymentId, amount_paise: 29000 } });
+        await admin.from("audit_events").insert({ actor_user_id: customerId, order_id: tx.order_id, event_type: "razorpay_payment_auto_approved", event_data: { gateway: "razorpay", payment_id: paymentId, amount_paise: 29900 } });
         return json({ ok: true, verified: true, approved: true, awaitingAdminApproval: false, sharingReady: true });
       }
 
@@ -134,7 +134,7 @@ Deno.serve(async (req) => {
         if (order?.upload_locked) return json({ error: "ACCOUNT_ALREADY_USED", note: "This account has completed its one-video cycle. Create a new account for another wedding." }, 409);
         if (!order) {
           const created = await admin.from("wedding_orders").insert({
-            customer_id: customerId, amount_paise: 29000, currency: "INR",
+            customer_id: customerId, amount_paise: 29900, currency: "INR",
             payment_status: "pending", workflow_status: "payment_pending"
           }).select("id,payment_status,upload_locked").single();
           if (created.error || !created.data) throw new Error("ORDER_CREATE_FAILED");
@@ -166,23 +166,23 @@ Deno.serve(async (req) => {
         .limit(1)
         .maybeSingle();
       if (pendingTxError) throw new Error("PAYMENT_RECORD_LOOKUP_FAILED");
-      if (pendingTx?.gateway_order_id && Number(pendingTx.amount_paise) === 29000 && pendingTx.currency === "INR") {
-        return json({ ok: true, gateway: "razorpay", keyId: cfg.keyId, razorpayOrderId: pendingTx.gateway_order_id, orderId: order.id, amountPaise: 29000, currency: "INR", name: "Wedding Video Share", description: "One wedding video upload and share" });
+      if (pendingTx?.gateway_order_id && Number(pendingTx.amount_paise) === 29900 && pendingTx.currency === "INR") {
+        return json({ ok: true, gateway: "razorpay", keyId: cfg.keyId, razorpayOrderId: pendingTx.gateway_order_id, orderId: order.id, amountPaise: 29900, currency: "INR", name: "Wedding Video Share", description: "One wedding video upload and share" });
       }
 
       const response = await fetch("https://api.razorpay.com/v1/orders", {
         method: "POST",
         headers: { "Authorization": "Basic " + btoa(cfg.keyId + ":" + cfg.keySecret), "Content-Type": "application/json" },
-        body: JSON.stringify({ amount: 29000, currency: "INR", receipt: String(order.id), notes: { wedding_order_id: order.id, customer_id: customerId } }),
+        body: JSON.stringify({ amount: 29900, currency: "INR", receipt: String(order.id), notes: { wedding_order_id: order.id, customer_id: customerId } }),
       });
       const gatewayOrder = await response.json();
       if (!response.ok || typeof gatewayOrder.id !== "string") throw new Error("RAZORPAY_ORDER_CREATE_FAILED");
       const { error: txError } = await admin.from("payment_transactions").insert({
         order_id: order.id, customer_id: customerId, gateway: "razorpay",
-        gateway_order_id: gatewayOrder.id, amount_paise: 29000, currency: "INR", status: "created",
+        gateway_order_id: gatewayOrder.id, amount_paise: 29900, currency: "INR", status: "created",
       });
       if (txError) throw new Error("PAYMENT_RECORD_CREATE_FAILED");
-      return json({ ok: true, gateway: "razorpay", keyId: cfg.keyId, razorpayOrderId: gatewayOrder.id, orderId: order.id, amountPaise: 29000, currency: "INR", name: "Wedding Video Share", description: "One wedding video upload and share" });
+      return json({ ok: true, gateway: "razorpay", keyId: cfg.keyId, razorpayOrderId: gatewayOrder.id, orderId: order.id, amountPaise: 29900, currency: "INR", name: "Wedding Video Share", description: "One wedding video upload and share" });
     } catch (e) {
       const m = e instanceof Error ? e.message : "";
       console.error("RAZORPAY_CREATE_ORDER_FAILED", m || "UNKNOWN_ERROR");
