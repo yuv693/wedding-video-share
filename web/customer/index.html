@@ -47,7 +47,7 @@ function showLogin(){$('dashboard').classList.add('hidden');$('login').classList
 async function loadAccount(){
  status('loadStatus','Loading your saved wedding account…');
  try{
-  const {data:order,error:orderError}=await supabase.from('wedding_orders').select('id,payment_status,upload_locked,workflow_status').maybeSingle();
+  const {data:order,error:orderError}=await supabase.from('wedding_orders').select('id,payment_status,upload_locked,workflow_status').eq('customer_id',user.id).maybeSingle();
   if(orderError)throw orderError;
   currentOrder=order;
   $('orderStatus').textContent=order?(order.workflow_status|| (order.upload_locked?'Completed':'Active')):'No order yet';
@@ -67,7 +67,7 @@ async function loadAccount(){
    videos.forEach(v=>{const tr=document.createElement('tr');[v.original_filename,v.upload_status, v.file_size_bytes==null?'—':(Number(v.file_size_bytes)/1048576).toFixed(1)+' MB'].forEach(val=>{const td=document.createElement('td');td.textContent=safe(val);tr.append(td)});tbody.append(tr)});
    table.append(tbody);$('videos').replaceChildren(table);
   }
-  const n=await supabase.from('customer_notifications').select('title,message,created_at').order('created_at',{ascending:false}).limit(5);
+  const n=await supabase.from('customer_notifications').select('title,message,created_at').eq('customer_id',user.id).order('created_at',{ascending:false}).limit(5);
   if(n.error)throw n.error;
   const list=document.createElement('ul');(n.data||[]).forEach(item=>{const li=document.createElement('li');const strong=document.createElement('strong');strong.textContent=safe(item.title);li.append(strong,document.createTextNode(' — '+safe(item.message)));list.append(li)});
   $('notifications').replaceChildren(list);if(!(n.data||[]).length)$('notifications').textContent='No notifications.';
