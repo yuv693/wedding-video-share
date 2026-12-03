@@ -10,6 +10,15 @@ on:
       - "pubspec.yaml"
       - "pubspec.lock"
       - ".github/workflows/flutter-customer-web-build.yml"
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "lib/**"
+      - "web/**"
+      - "pubspec.yaml"
+      - "pubspec.lock"
+      - ".github/workflows/flutter-customer-web-build.yml"
   workflow_dispatch:
 
 permissions:
