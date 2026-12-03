@@ -29,7 +29,8 @@
 <div class="stat"><span class="muted">Payment status</span><b id="paymentStatus">—</b></div>
 <div class="stat"><span class="muted">Uploaded videos</span><b id="videoCount">0</b></div>
 </div>
-<div class="panel"><h2>Wedding videos</h2><p class="muted">This first browser release shows your saved upload records. Video upload, editing, QR sharing and payment actions are not enabled in this portal yet; continue using the Android app for those actions.</p><div id="videos">No upload records found.</div></div>
+<div class="panel"><h2>Upload wedding videos</h2><p class="muted">Files upload directly to your own connected Google Drive. Your Drive quota applies. Up to 10 video files per wedding order.</p><input id="videoFiles" type="file" accept="video/*" multiple><button id="uploadVideos">Upload selected videos</button><div id="uploadStatus" class="status" role="status" aria-live="polite"></div></div>
+<div class="panel"><h2>Wedding videos</h2><div id="videos">No upload records found.</div><button id="createShare">Create private QR/share link</button><div id="shareResult" class="status" role="status" aria-live="polite"></div><p class="muted">The private link and six-digit PIN are shown once. Share the PIN separately.</p></div>
 <div class="panel"><h2>Recent notifications</h2><div id="notifications">No notifications.</div></div>
 <div id="loadStatus" class="status" role="status" aria-live="polite"></div>
 </section>
@@ -44,7 +45,7 @@ function status(id,message){$(id).textContent=message||''}
 function safe(value){return value==null?'—':String(value)}
 function showDashboard(user){$('login').classList.add('hidden');$('dashboard').classList.remove('hidden');$('accountEmail').textContent=user.email||'Signed-in customer';}
 function showLogin(){$('dashboard').classList.add('hidden');$('login').classList.remove('hidden');}
-async function loadAccount(){
+async function loadAccount(user){
  status('loadStatus','Loading your saved wedding account…');
  try{
   const {data:order,error:orderError}=await supabase.from('wedding_orders').select('id,payment_status,upload_locked,workflow_status').eq('customer_id',user.id).maybeSingle();
@@ -90,11 +91,54 @@ $('verify').addEventListener('click',async()=>{
  $('verify').disabled=false;
  if(error){status('loginStatus',error.message);return}
  if(!data.user){status('loginStatus','Could not verify this account.');return}
- showDashboard(data.user);await loadAccount();
+ showDashboard(data.user);await loadAccount(data.user);
 });
-$('logout').addEventListener('click',async()=>{await supabase.auth.signOut();showLogin();});
-supabase.auth.onAuthStateChange((_event,session)=>{if(session?.user){showDashboard(session.user);loadAccount()}else showLogin()});
-const {data:{session}}=await supabase.auth.getSession();if(session?.user){showDashboard(session.user);await loadAccount()}
+
+async function uploadOne(file,orderId,index,total){
+ const {data:start,error:startError}=await supabase.functions.invoke('google-drive-storage',{body:{action:'start_upload',orderId,filename:file.name,sizeBytes:file.size,mimeType:file.type||'application/octet-stream'}});
+ if(startError||!start?.ok)throw new Error(start?.error||startError?.message||'Could not start Google Drive upload');
+ const chunkSize=start.chunkSizeBytes||8388608;let offset=0;let fileId=null;
+ while(offset<file.size){
+  const end=Math.min(offset+chunkSize,file.size),chunk=file.slice(offset,end);
+  const response=await fetch(start.uploadUrl,{method:'PUT',headers:{'Content-Length':String(end-offset),'Content-Range':`bytes ${offset}-${end-1}/${file.size}`},body:chunk});
+  if(response.status===308){offset=end;$('uploadStatus').textContent=`Uploading ${index+1}/${total}: ${file.name} · ${Math.round(offset/file.size*100)}%`;continue}
+  if(!response.ok)throw new Error('Google Drive upload failed (HTTP '+response.status+').');
+  const meta=await response.json();fileId=meta.id;offset=end;
+ }
+ if(!fileId)throw new Error('Google Drive did not confirm the uploaded file.');
+ const {data:done,error:doneError}=await supabase.functions.invoke('google-drive-storage',{body:{action:'finalize_upload',orderId,fileId}});
+ if(doneError||!done?.ok)throw new Error(done?.error||doneError?.message||'Could not verify the uploaded video');
+}
+$('uploadVideos').addEventListener('click',async()=>{
+ if(!currentOrder){status('uploadStatus','A wedding order is not available on this account yet.');return}
+ const files=Array.from($('videoFiles').files||[]);
+ if(!files.length){status('uploadStatus','Choose at least one video first.');return}
+ $('uploadVideos').disabled=true;
+ try{
+  const {data:quota,error}=await supabase.functions.invoke('google-drive-storage',{body:{action:'quota'}});
+  if(error||!quota?.ok)throw new Error(quota?.error||error?.message||'Connect Google Drive before uploading.');
+  status('uploadStatus','Connected Google Drive: '+quota.email);
+  for(let i=0;i<files.length;i++)await uploadOne(files[i],currentOrder.id,i,files.length);
+  status('uploadStatus','All selected videos uploaded and verified in your Google Drive.');
+  $('videoFiles').value='';await loadAccount(supabase.auth.getUser().then(x=>x.data.user));
+ }catch(e){status('uploadStatus','Upload stopped: '+(e.message||e));}
+ finally{$('uploadVideos').disabled=false}
+});
+$('createShare').addEventListener('click',async()=>{
+ if(!currentOrder){status('shareResult','No wedding order found.');return}
+ $('createShare').disabled=true;status('shareResult','Creating secure share link…');
+ try{
+  const {data,error}=await supabase.functions.invoke('wedding-share',{body:{action:'create_share',orderId:currentOrder.id}});
+  if(error||!data?.ok)throw new Error(data?.error||error?.message||'Could not create share link');
+  const link=document.createElement('a');link.href=data.shareUrl;link.textContent=data.shareUrl;link.target='_blank';link.rel='noopener noreferrer';
+  const pin=document.createElement('strong');pin.textContent='Download PIN: '+data.downloadPin;
+  $('shareResult').replaceChildren(link,document.createElement('br'),pin);
+ }catch(e){status('shareResult','Share link not created: '+(e.message||e));}
+ finally{$('createShare').disabled=false}
+});
+\n$('logout').addEventListener('click',async()=>{await supabase.auth.signOut();showLogin();});
+supabase.auth.onAuthStateChange((_event,session)=>{if(session?.user){showDashboard(session.user);loadAccount(session.user)}else showLogin()});
+const {data:{session}}=await supabase.auth.getSession();if(session?.user){showDashboard(session.user);await loadAccount(session.user)}
 </script>
 </body>
 </html>
