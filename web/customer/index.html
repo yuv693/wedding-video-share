@@ -7,7 +7,7 @@
 <title>Wedding Video Share · Customer Portal</title>
 <style>
 :root{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#30212a;background:#fffaf6;--wine:#70243b;--muted:#75666d;--line:#eadfe4}
-*{box-sizing:border-box}body{margin:0}header{background:#70243b;color:#fff;padding:24px max(20px,calc((100% - 1080px)/2))}header strong{font-family:Georgia,serif;font-size:24px}main{width:min(1080px,calc(100% - 32px));margin:34px auto}.panel{background:#fff;border:1px solid var(--line);border-radius:16px;padding:24px;margin:16px 0;box-shadow:0 8px 28px #70243b0b}.narrow{max-width:480px;margin:40px auto}h1,h2{color:var(--wine)}p{color:var(--muted);line-height:1.55}label{display:block;font-weight:650;margin:14px 0 6px}input{width:100%;padding:13px;border:1px solid #cdbbc3;border-radius:9px;font:inherit}button{border:0;border-radius:9px;background:var(--wine);color:#fff;font-weight:700;padding:13px 18px;cursor:pointer;margin-top:14px}button:disabled{opacity:.55;cursor:wait}.muted{color:var(--muted);font-size:14px}.status{margin-top:12px;white-space:pre-wrap;color:#8c2743}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px}.stat{background:#fff8fb;border:1px solid var(--line);padding:16px;border-radius:12px}.stat b{display:block;color:var(--wine);font-size:22px}.hidden{display:none}.toprow{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:10px;border-bottom:1px solid var(--line);font-size:14px;overflow-wrap:anywhere}footer{text-align:center;padding:30px;color:var(--muted);font-size:13px}@media(max-width:600px){.panel{padding:18px}main{margin:20px auto}}
+*{box-sizing:border-box}body{margin:0}header{background:#70243b;color:#fff;padding:24px max(20px,calc((100% - 1080px)/2))}header strong{font-family:Georgia,serif;font-size:24px}main{width:min(1080px,calc(100% - 32px));margin:34px auto}.panel{background:#fff;border:1px solid var(--line);border-radius:16px;padding:24px;margin:16px 0;box-shadow:0 8px 28px #70243b0b}.narrow{max-width:480px;margin:40px auto}h1,h2{color:var(--wine)}p{color:var(--muted);line-height:1.55}label{display:block;font-weight:650;margin:14px 0 6px}input{width:100%;padding:13px;border:1px solid #cdbbc3;border-radius:9px;font:inherit}button{border:0;border-radius:9px;background:var(--wine);color:#fff;font-weight:700;padding:13px 18px;cursor:pointer;margin-top:14px}button:disabled{opacity:.55;cursor:wait}.muted{color:var(--muted);font-size:14px}.status{margin-top:12px;white-space:pre-wrap;color:#8c2743}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px}.stat{background:#fff8fb;border:1px solid var(--line);padding:16px;border-radius:12px}.stat b{display:block;color:var(--wine);font-size:22px}.hidden{display:none}.toprow{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}table{width:100%;border-collapse:collapse;min-width:520px}td,th{text-align:left;padding:10px;border-bottom:1px solid var(--line);font-size:14px;overflow-wrap:anywhere}#videos{max-width:100%;overflow-x:auto}select,textarea{width:100%;padding:13px;border:1px solid #cdbbc3;border-radius:9px;font:inherit;background:#fff}textarea{resize:vertical}input[type=checkbox]{width:auto;min-height:18px}button,a{touch-action:manipulation}button{min-height:44px}footer{text-align:center;padding:30px;color:var(--muted);font-size:13px}@media(max-width:700px){header{padding:18px 16px}header strong{font-size:21px}main{width:calc(100% - 20px);margin:14px auto}.panel{padding:16px;margin:12px 0;border-radius:13px}.narrow{margin:18px auto}h1{font-size:24px}h2{font-size:19px}.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.stat{padding:12px;min-width:0}.stat b{font-size:18px}.toprow{align-items:flex-start}.toprow button{margin-left:auto}input,select,textarea{font-size:16px}button{width:100%;padding:13px 14px}#rsvpEnabled{width:auto}footer{padding:22px 12px}}@media(max-width:380px){.grid{grid-template-columns:1fr}.toprow{display:block}.toprow button{width:100%}}
 </style>
 <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
 </head>
@@ -69,14 +69,14 @@ async function loadAccount(user){
   $('paymentStatus').textContent=order?safe(order.payment_status):'Not started';
   let videos=[];
   if(order){
-   const result=await supabase.from('wedding_videos').select('original_filename,file_size_bytes,upload_status,created_at').eq('order_id',order.id).order('created_at',{ascending:false});
+   const result=await supabase.from('wedding_videos').select('id,customer_id,original_filename,file_size_bytes,upload_status,created_at').eq('order_id',order.id).eq('customer_id',user.id).order('created_at',{ascending:false});
    if(result.error)throw result.error;videos=result.data||[];
   }
   $('videoCount').textContent=String(videos.length);
   if(!videos.length){$('videos').textContent='No uploaded video records found.';}
   else{
    const table=document.createElement('table');const head=document.createElement('tr');
-   ['File','Status','Size'].forEach(v=>{const th=document.createElement('th');th.textContent=v;head.append(th)});
+   ['File','Status','Size','Action'].forEach(v=>{const th=document.createElement('th');th.textContent=v;head.append(th)});
    const thead=document.createElement('thead');thead.append(head);table.append(thead);
    const tbody=document.createElement('tbody');
    videos.forEach(v=>{const tr=document.createElement('tr');[v.original_filename,v.upload_status, v.file_size_bytes==null?'—':(Number(v.file_size_bytes)/1048576).toFixed(1)+' MB'].forEach(val=>{const td=document.createElement('td');td.textContent=safe(val);tr.append(td)});const action=document.createElement('td');if(v.upload_status==='uploaded'){const del=document.createElement('button');del.textContent='Delete Drive copy';del.addEventListener('click',async()=>{if(!window.confirm('Delete this file from your connected Google Drive? This cannot be undone.'))return;del.disabled=true;try{const {data,error}=await supabase.functions.invoke('google-drive-storage',{body:{action:'delete_video',videoId:v.id}});if(error||!data?.ok)throw new Error(data?.error||error?.message||'Delete failed');const {data:{user}}=await supabase.auth.getUser();if(user)await loadAccount(user)}catch(e){status('loadStatus','Delete failed: '+(e.message||e));del.disabled=false}});action.append(del)}tr.append(action);tbody.append(tr)});
@@ -231,7 +231,7 @@ $('payShare').addEventListener('click',async()=>{
    checkout.open();
   });
  }catch(e){status('paymentStatusWeb',e.message||String(e))}
- finally{$('payShare').disabled=false}
+ finally{$('payShare').disabled=$('paymentStatus').textContent==='paid'}
 });
 
 $('createShare').addEventListener('click',async()=>{
