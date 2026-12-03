@@ -63,7 +63,7 @@ async function loadAccount(user){
  try{
   const {data:order,error:orderError}=await supabase.from('wedding_orders').select('id,payment_status,upload_locked,workflow_status').eq('customer_id',user.id).maybeSingle();
   if(orderError)throw orderError;
-  currentOrder=order;await refreshDriveStatus();await loadInvitations(user);
+  currentOrder=order;await refreshDriveStatus();await loadInvitations(user);$('payShare').disabled=order?.payment_status==='paid';if(order?.payment_status==='paid')$('payShare').textContent='₹299 payment already verified';$('createShare').disabled=order?.payment_status!=='paid';
   $('orderStatus').textContent=order?(order.workflow_status|| (order.upload_locked?'Completed':'Active')):'No order yet';
   $('paymentStatus').textContent=order?safe(order.payment_status):'Not started';
   let videos=[];
@@ -78,7 +78,7 @@ async function loadAccount(user){
    ['File','Status','Size'].forEach(v=>{const th=document.createElement('th');th.textContent=v;head.append(th)});
    const thead=document.createElement('thead');thead.append(head);table.append(thead);
    const tbody=document.createElement('tbody');
-   videos.forEach(v=>{const tr=document.createElement('tr');[v.original_filename,v.upload_status, v.file_size_bytes==null?'—':(Number(v.file_size_bytes)/1048576).toFixed(1)+' MB'].forEach(val=>{const td=document.createElement('td');td.textContent=safe(val);tr.append(td)});tbody.append(tr)});
+   videos.forEach(v=>{const tr=document.createElement('tr');[v.original_filename,v.upload_status, v.file_size_bytes==null?'—':(Number(v.file_size_bytes)/1048576).toFixed(1)+' MB'].forEach(val=>{const td=document.createElement('td');td.textContent=safe(val);tr.append(td)});const action=document.createElement('td');if(v.upload_status==='uploaded'){const del=document.createElement('button');del.textContent='Delete Drive copy';del.addEventListener('click',async()=>{if(!window.confirm('Delete this file from your connected Google Drive? This cannot be undone.'))return;del.disabled=true;try{const {data,error}=await supabase.functions.invoke('google-drive-storage',{body:{action:'delete_video',videoId:v.id}});if(error||!data?.ok)throw new Error(data?.error||error?.message||'Delete failed');const {data:{user}}=await supabase.auth.getUser();if(user)await loadAccount(user)}catch(e){status('loadStatus','Delete failed: '+(e.message||e));del.disabled=false}});action.append(del)}tr.append(action);tbody.append(tr)});
    table.append(tbody);$('videos').replaceChildren(table);
   }
   const n=await supabase.from('customer_notifications').select('title,message,created_at').eq('customer_id',user.id).order('created_at',{ascending:false}).limit(5);
@@ -218,7 +218,7 @@ $('payShare').addEventListener('click',async()=>{
        action:'verify_payment',razorpayOrderId:response.razorpay_order_id,razorpayPaymentId:response.razorpay_payment_id,razorpaySignature:response.razorpay_signature
       }});
       if(verifyError||!verified?.verified||!verified?.approved)throw new Error(verified?.error||verifyError?.message||'Server payment verification is pending. Do not pay again; refresh shortly.');
-      $('paymentStatus').textContent='paid';status('paymentStatusWeb','₹299 payment verified by the server. Private sharing is enabled.');
+      $('paymentStatus').textContent='paid';status('paymentStatusWeb','₹299 payment verified by the server. Private sharing is enabled.');$('payShare').disabled=true;$('payShare').textContent='₹299 payment already verified';$('createShare').disabled=false;
       resolve(true);
      }catch(e){reject(e)}
     },
