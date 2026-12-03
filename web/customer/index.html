@@ -32,6 +32,18 @@
 </div>
 <div class="panel"><h2>Google Drive</h2><p class="muted">Connect the Google account where your wedding videos should be stored. Files remain in your Drive and use your storage quota.</p><button id="connectDrive">Connect Google Drive</button><div id="driveStatus" class="status" role="status" aria-live="polite"></div></div>\n<div class="panel"><h2>Upload wedding videos</h2><p class="muted">Files upload directly to your own connected Google Drive. Your Drive quota applies. Up to 10 video files per wedding order.</p><input id="videoFiles" type="file" accept="video/*" multiple><button id="uploadVideos">Upload selected videos</button><div id="uploadStatus" class="status" role="status" aria-live="polite"></div></div>
 <div class="panel"><h2>Wedding videos</h2><div id="videos">No upload records found.</div><button id="payShare">Pay ₹299 to enable private sharing</button><div id="paymentStatusWeb" class="status" role="status" aria-live="polite"></div><button id="createShare">Create private QR/share link</button><div id="shareResult" class="status" role="status" aria-live="polite"></div><p class="muted">The private link and six-digit PIN are shown once. Share the PIN separately.</p></div>
+<div class="panel"><h2>Digital wedding invitation</h2><p class="muted">Create a real invitation with a public link and optional RSVP. All invitation styles and fields are free.</p>
+<label for="bride">Bride name</label><input id="bride" placeholder="Bride name">
+<label for="groom">Groom name</label><input id="groom" placeholder="Groom name">
+<label for="eventDate">Wedding date</label><input id="eventDate" type="date">
+<label for="venue">Venue</label><input id="venue" placeholder="Venue name">
+<label for="address">Full address</label><input id="address" placeholder="Venue address">
+<label for="community">Invitation style / community</label><select id="community"><option value="traditional">Traditional Indian</option><option value="hindu">Hindu</option><option value="muslim">Muslim</option><option value="other">Other / Secular</option></select>
+<label for="language">Language</label><select id="language"><option value="en">English</option><option value="hi">Hindi</option><option value="gu">Gujarati</option><option value="ur">Urdu</option></select>
+<label for="inviteMessage">Message</label><textarea id="inviteMessage" rows="3" placeholder="We invite you to celebrate with us…"></textarea>
+<label><input id="rsvpEnabled" type="checkbox" checked style="width:auto"> Enable guest RSVP</label>
+<button id="saveInvitation">Create and publish invitation</button><div id="invitationStatus" class="status" role="status" aria-live="polite"></div>
+<div id="invitationList"></div></div>
 <div class="panel"><h2>Recent notifications</h2><div id="notifications">No notifications.</div></div>
 <div id="loadStatus" class="status" role="status" aria-live="polite"></div>
 </section>
@@ -51,7 +63,7 @@ async function loadAccount(user){
  try{
   const {data:order,error:orderError}=await supabase.from('wedding_orders').select('id,payment_status,upload_locked,workflow_status').eq('customer_id',user.id).maybeSingle();
   if(orderError)throw orderError;
-  currentOrder=order;await refreshDriveStatus();
+  currentOrder=order;await refreshDriveStatus();await loadInvitations(user);
   $('orderStatus').textContent=order?(order.workflow_status|| (order.upload_locked?'Completed':'Active')):'No order yet';
   $('paymentStatus').textContent=order?safe(order.payment_status):'Not started';
   let videos=[];
@@ -93,6 +105,51 @@ $('verify').addEventListener('click',async()=>{
  if(error){status('loginStatus',error.message);return}
  if(!data.user){status('loginStatus','Could not verify this account.');return}
  showDashboard(data.user);await loadAccount(data.user);
+});
+
+
+async function loadInvitations(user){
+ const {data,error}=await supabase.from('digital_wedding_invitations').select('id,title,template_key,event_details,rsvp_enabled,published_at,public_slug,created_at').eq('owner_customer_id',user.id).order('created_at',{ascending:false}).limit(20);
+ if(error)throw error;
+ const host=$('invitationList');host.replaceChildren();
+ for(const inv of (data||[])){
+  const card=document.createElement('div');card.className='stat';card.style.marginTop='12px';
+  const title=document.createElement('strong');title.textContent=inv.title||'Wedding Invitation';card.append(title);
+  const details=inv.event_details||{};const p=document.createElement('p');p.textContent=[details.bride,details.groom,details.date_time,details.venue].filter(Boolean).join(' · ');card.append(p);
+  if(inv.published_at&&inv.public_slug){
+   const a=document.createElement('a');a.href='https://mnaswhizatnwfwmjmtvm.supabase.co/functions/v1/wedding-invitation-public?slug='+encodeURIComponent(inv.public_slug);a.target='_blank';a.rel='noopener noreferrer';a.textContent='Open public invitation';card.append(a);
+   const rsvp=document.createElement('button');rsvp.textContent='View RSVP responses';rsvp.addEventListener('click',async()=>{
+    const {data:rows,error:rsvpError}=await supabase.from('wedding_invitation_rsvps').select('guest_name,guest_email,attending,guest_count,message,created_at').eq('invitation_id',inv.id).order('created_at',{ascending:false});
+    if(rsvpError){status('invitationStatus','Could not load RSVP responses: '+rsvpError.message);return}
+    const out=rows.map(x=>x.guest_name+' · '+(x.attending?'Attending':'Not attending')+' · '+x.guest_count+' guest(s)'+(x.message?' · '+x.message:'')).join('\\n');
+    status('invitationStatus',out||'No RSVP responses yet.');
+   });card.append(document.createElement('br'),rsvp);
+  }else{
+   const pub=document.createElement('button');pub.textContent='Publish invitation';pub.addEventListener('click',async()=>{
+    pub.disabled=true;
+    try{const {data:result,error:publishError}=await supabase.functions.invoke('wedding-invitation-public',{body:{action:'publish',invitationId:inv.id,enableRsvp:inv.rsvp_enabled}});if(publishError||!result?.ok)throw new Error(result?.error||publishError?.message||'Publish failed');status('invitationStatus','Published: '+result.publicUrl);await loadInvitations(user)}catch(e){status('invitationStatus',e.message||String(e))}finally{pub.disabled=false}
+   });card.append(pub);
+  }
+  host.append(card);
+ }
+}
+$('saveInvitation').addEventListener('click',async()=>{
+ const user=(await supabase.auth.getUser()).data.user;if(!user){status('invitationStatus','Sign in again.');return}
+ const bride=$('bride').value.trim(),groom=$('groom').value.trim(),date=$('eventDate').value,venue=$('venue').value.trim(),address=$('address').value.trim();
+ if(!bride||!groom||!date||!venue){status('invitationStatus','Enter both names, wedding date and venue.');return}
+ $('saveInvitation').disabled=true;status('invitationStatus','Saving invitation…');
+ try{
+  const projectResult=await supabase.from('wedding_projects').insert({owner_customer_id:user.id,title:bride+' & '+groom,event_date:date,venue,status:'active',client_name:bride+' & '+groom}).select('id').single();
+  if(projectResult.error)throw projectResult.error;
+  const details={presentation_style:'traditional',community:$('community').value,language:$('language').value,family_hosts:'',custom_message:$('inviteMessage').value.trim(),optional_religious_wording:'',bride,groom,function_name:'Wedding',date_time:date,venue,address,map_link:'',rsvp_contact:'',functions:[{name:'Wedding',date_time:date,venue,address}],music_url:'',voiceover_path:null,photo_url:'',reference_video_url:'',reference_video_path:''};
+  const saved=await supabase.from('digital_wedding_invitations').insert({project_id:projectResult.data.id,owner_customer_id:user.id,title:bride+' & '+groom+' Wedding Invitation',template_key:$('community').value,rsvp_enabled:$('rsvpEnabled').checked,event_details:details}).select('id').single();
+  if(saved.error)throw saved.error;
+  const published=await supabase.functions.invoke('wedding-invitation-public',{body:{action:'publish',invitationId:saved.data.id,enableRsvp:$('rsvpEnabled').checked}});
+  if(published.error||!published.data?.ok)throw new Error(published.data?.error||published.error?.message||'Invitation saved, but publishing did not complete. Publish it from the list.');
+  status('invitationStatus','Invitation published: '+published.data.publicUrl);
+  await loadInvitations(user);
+ }catch(e){status('invitationStatus','Could not create invitation: '+(e.message||e))}
+ finally{$('saveInvitation').disabled=false}
 });
 
 async function uploadOne(file,orderId,index,total){
