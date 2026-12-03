@@ -32,7 +32,9 @@ jobs:
           channel: stable
           cache: true
       - name: Enable Flutter web
-        run: flutter config --enable-web
+        run: |
+          flutter config --enable-web
+          if [ ! -d web ]; then flutter create --platforms=web --project-name wedding_video_share .; fi
       - name: Install dependencies
         run: flutter pub get
       - name: Analyze app
