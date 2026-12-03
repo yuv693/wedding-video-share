@@ -18,7 +18,7 @@ Flutter Android app for private wedding-video sharing and independent wedding to
 - The customer must explicitly consent before any Drive copy is deleted. Without consent, retain it.
 - Upload locks only after the server verifies the full receiver transfer.
 - Razorpay must confirm the ₹299 payment server-side (signature + captured payment / webhook).
-- A verified Razorpay payment remains pending until the admin manually approves it in Wedding Studio Admin.
+- Razorpay payment is verified server-side using the checkout signature and captured-payment status or the signed webhook. Manual UPI/QR approvals are disabled; the Owner Console is for monitoring and administration.
 - Only after admin approval, create the private receiver link and six-digit PIN.
 
 ## Unified application structure
@@ -31,9 +31,9 @@ Keep one Wedding Video Share app and one customer account/workspace. Preserve th
 4. Customer uploads one video to their own Drive using resumable upload.
 5. Customer may use the free Wedding Studio modules independently.
 6. When ready to share the uploaded video, the customer taps **Share Video – Pay ₹299** and pays through Razorpay.
-7. The server verifies the Razorpay payment; the order then waits for manual admin approval.
-8. Admin reviews the verified payment in Wedding Studio Admin and approves it.
-9. Only after approval, the app creates a private receiver link and six-digit PIN.
+7. The server verifies the Razorpay payment and marks the order paid only after captured-payment confirmation or a valid signed webhook.
+8. The Owner Console can review payment history and account activity; it does not manually approve Razorpay payments.
+9. After server verification, the app creates a private receiver link and six-digit PIN.
 10. The receiver enters the PIN and downloads the video. The server verifies the full streamed byte count.
 11. After a complete verified transfer, the upload slot is locked. The Drive copy is deleted only if the customer gave explicit consent; otherwise it is retained.
 
