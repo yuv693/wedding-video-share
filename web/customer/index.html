@@ -30,7 +30,8 @@
 <div class="stat"><span class="muted">Payment status</span><b id="paymentStatus">—</b></div>
 <div class="stat"><span class="muted">Uploaded videos</span><b id="videoCount">0</b></div>
 </div>
-<div class="panel"><h2>Google Drive</h2><p class="muted">Connect the Google account where your wedding videos should be stored. Files remain in your Drive and use your storage quota.</p><button id="connectDrive">Connect Google Drive</button><div id="driveStatus" class="status" role="status" aria-live="polite"></div></div>\n<div class="panel"><h2>Upload wedding videos</h2><p class="muted">Files upload directly to your own connected Google Drive. Your Drive quota applies. Up to 10 video files per wedding order.</p><input id="videoFiles" type="file" accept="video/*" multiple><button id="uploadVideos">Upload selected videos</button><div id="uploadStatus" class="status" role="status" aria-live="polite"></div></div>
+<div class="panel"><h2>Google Drive</h2><p class="muted">Connect the Google account where your wedding videos should be stored. Files remain in your Drive and use your storage quota.</p><button id="connectDrive">Connect Google Drive</button><div id="driveStatus" class="status" role="status" aria-live="polite"></div></div>
+<div class="panel"><h2>Upload wedding videos</h2><p class="muted">Files upload directly to your own connected Google Drive. Your Drive quota applies. Up to 10 video files per wedding order.</p><input id="videoFiles" type="file" accept="video/*" multiple><button id="uploadVideos">Upload selected videos</button><div id="uploadStatus" class="status" role="status" aria-live="polite"></div></div>
 <div class="panel"><h2>Wedding videos</h2><div id="videos">No upload records found.</div><button id="payShare">Pay ₹299 to enable private sharing</button><div id="paymentStatusWeb" class="status" role="status" aria-live="polite"></div><button id="createShare">Create private QR/share link</button><div id="shareResult" class="status" role="status" aria-live="polite"></div><p class="muted">The private link and six-digit PIN are shown once. Share the PIN separately.</p></div>
 <div class="panel"><h2>Digital wedding invitation</h2><p class="muted">Create a real invitation with a public link and optional RSVP. All invitation styles and fields are free.</p>
 <label for="bride">Bride name</label><input id="bride" placeholder="Bride name">
@@ -185,7 +186,8 @@ async function refreshDriveStatus(){
   status('driveStatus','Connected: '+data.email+' · Available: '+(data.availableBytes==null?'Quota not reported':(data.availableBytes/1073741824).toFixed(2)+' GB'));
  }catch(_){status('driveStatus','Google Drive status is unavailable.')}
 }
-\n$('uploadVideos').addEventListener('click',async()=>{
+
+$('uploadVideos').addEventListener('click',async()=>{
  if(!currentOrder){status('uploadStatus','A wedding order is not available on this account yet.');return}
  const files=Array.from($('videoFiles').files||[]);
  if(!files.length){status('uploadStatus','Choose at least one video first.');return}
@@ -244,7 +246,8 @@ $('createShare').addEventListener('click',async()=>{
  }catch(e){status('shareResult','Share link not created: '+(e.message||e));}
  finally{$('createShare').disabled=false}
 });
-\n$('logout').addEventListener('click',async()=>{await supabase.auth.signOut();showLogin();});
+
+$('logout').addEventListener('click',async()=>{await supabase.auth.signOut();showLogin();});
 supabase.auth.onAuthStateChange((_event,session)=>{if(session?.user){showDashboard(session.user);loadAccount(session.user)}else showLogin()});
 const {data:{session}}=await supabase.auth.getSession();if(session?.user){showDashboard(session.user);await loadAccount(session.user)}
 </script>
