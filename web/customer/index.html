@@ -9,13 +9,14 @@
 :root{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#30212a;background:#fffaf6;--wine:#70243b;--muted:#75666d;--line:#eadfe4}
 *{box-sizing:border-box}body{margin:0}header{background:#70243b;color:#fff;padding:24px max(20px,calc((100% - 1080px)/2))}header strong{font-family:Georgia,serif;font-size:24px}main{width:min(1080px,calc(100% - 32px));margin:34px auto}.panel{background:#fff;border:1px solid var(--line);border-radius:16px;padding:24px;margin:16px 0;box-shadow:0 8px 28px #70243b0b}.narrow{max-width:480px;margin:40px auto}h1,h2{color:var(--wine)}p{color:var(--muted);line-height:1.55}label{display:block;font-weight:650;margin:14px 0 6px}input{width:100%;padding:13px;border:1px solid #cdbbc3;border-radius:9px;font:inherit}button{border:0;border-radius:9px;background:var(--wine);color:#fff;font-weight:700;padding:13px 18px;cursor:pointer;margin-top:14px}button:disabled{opacity:.55;cursor:wait}.muted{color:var(--muted);font-size:14px}.status{margin-top:12px;white-space:pre-wrap;color:#8c2743}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px}.stat{background:#fff8fb;border:1px solid var(--line);padding:16px;border-radius:12px}.stat b{display:block;color:var(--wine);font-size:22px}.hidden{display:none}.toprow{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:10px;border-bottom:1px solid var(--line);font-size:14px;overflow-wrap:anywhere}footer{text-align:center;padding:30px;color:var(--muted);font-size:13px}@media(max-width:600px){.panel{padding:18px}main{margin:20px auto}}
 </style>
+<script src="https://checkout.razorpay.com/v1/checkout.js"></script>
 </head>
 <body>
 <header><strong>Wedding Video Share</strong><div class="muted" style="color:#f3dfe7">Customer web portal · PC and mobile browser</div></header>
 <main>
 <section id="login" class="panel narrow">
 <h1>Recover your customer account</h1>
-<p>Use the verified email address already linked to your Wedding Video Share account. We will send a six-digit sign-in code. This portal does not create a new customer account.</p>
+<p>First, open Wedding Video Share on your Android phone and go to Account → Protect your account to add and verify your email. Then use that same verified email here. We will send a six-digit sign-in code to recover the same customer account.</p>
 <label for="email">Verified email address</label><input id="email" type="email" autocomplete="email" placeholder="you@example.com">
 <div id="codeWrap" class="hidden"><label for="code">Six-digit email code</label><input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="123456"></div>
 <button id="send">Send sign-in code</button><button id="verify" class="hidden">Verify and open account</button>
@@ -30,7 +31,7 @@
 <div class="stat"><span class="muted">Uploaded videos</span><b id="videoCount">0</b></div>
 </div>
 <div class="panel"><h2>Google Drive</h2><p class="muted">Connect the Google account where your wedding videos should be stored. Files remain in your Drive and use your storage quota.</p><button id="connectDrive">Connect Google Drive</button><div id="driveStatus" class="status" role="status" aria-live="polite"></div></div>\n<div class="panel"><h2>Upload wedding videos</h2><p class="muted">Files upload directly to your own connected Google Drive. Your Drive quota applies. Up to 10 video files per wedding order.</p><input id="videoFiles" type="file" accept="video/*" multiple><button id="uploadVideos">Upload selected videos</button><div id="uploadStatus" class="status" role="status" aria-live="polite"></div></div>
-<div class="panel"><h2>Wedding videos</h2><div id="videos">No upload records found.</div><button id="createShare">Create private QR/share link</button><div id="shareResult" class="status" role="status" aria-live="polite"></div><p class="muted">The private link and six-digit PIN are shown once. Share the PIN separately.</p></div>
+<div class="panel"><h2>Wedding videos</h2><div id="videos">No upload records found.</div><button id="payShare">Pay ₹299 to enable private sharing</button><div id="paymentStatusWeb" class="status" role="status" aria-live="polite"></div><button id="createShare">Create private QR/share link</button><div id="shareResult" class="status" role="status" aria-live="polite"></div><p class="muted">The private link and six-digit PIN are shown once. Share the PIN separately.</p></div>
 <div class="panel"><h2>Recent notifications</h2><div id="notifications">No notifications.</div></div>
 <div id="loadStatus" class="status" role="status" aria-live="polite"></div>
 </section>
@@ -142,6 +143,38 @@ async function refreshDriveStatus(){
  }catch(e){status('uploadStatus','Upload stopped: '+(e.message||e));}
  finally{$('uploadVideos').disabled=false}
 });
+
+$('payShare').addEventListener('click',async()=>{
+ if(!currentOrder){status('paymentStatusWeb','No wedding order found.');return}
+ if(Number($('videoCount').textContent)<1){status('paymentStatusWeb','Upload and verify at least one video before paying.');return}
+ $('payShare').disabled=true;status('paymentStatusWeb','Preparing secure Razorpay checkout…');
+ try{
+  const {data:order,error}=await supabase.functions.invoke('razorpay-payments',{body:{action:'create_order'}});
+  if(error||!order?.ok)throw new Error(order?.note||order?.error||error?.message||'Razorpay checkout is not available.');
+  await new Promise((resolve,reject)=>{
+   const checkout=new window.Razorpay({
+    key:order.keyId,amount:order.amountPaise,currency:order.currency,name:order.name,description:order.description,
+    order_id:order.razorpayOrderId,
+    handler:async response=>{
+     try{
+      const {data:verified,error:verifyError}=await supabase.functions.invoke('razorpay-payments',{body:{
+       action:'verify_payment',razorpayOrderId:response.razorpay_order_id,razorpayPaymentId:response.razorpay_payment_id,razorpaySignature:response.razorpay_signature
+      }});
+      if(verifyError||!verified?.verified||!verified?.approved)throw new Error(verified?.error||verifyError?.message||'Server payment verification is pending. Do not pay again; refresh shortly.');
+      $('paymentStatus').textContent='paid';status('paymentStatusWeb','₹299 payment verified by the server. Private sharing is enabled.');
+      resolve(true);
+     }catch(e){reject(e)}
+    },
+    modal:{ondismiss:()=>reject(new Error('Checkout closed before payment confirmation.'))},
+    theme:{color:'#70243b'}
+   });
+   checkout.on('payment.failed',event=>reject(new Error(event.error?.description||'Payment failed.')));
+   checkout.open();
+  });
+ }catch(e){status('paymentStatusWeb',e.message||String(e))}
+ finally{$('payShare').disabled=false}
+});
+
 $('createShare').addEventListener('click',async()=>{
  if(!currentOrder){status('shareResult','No wedding order found.');return}
  $('createShare').disabled=true;status('shareResult','Creating secure share link…');
