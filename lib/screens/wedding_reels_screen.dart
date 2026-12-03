@@ -29,6 +29,7 @@ class _WeddingReelsScreenState extends State<WeddingReelsScreen> {
   final brideNameController = TextEditingController();
   final groomNameController = TextEditingController();
   final captionController = TextEditingController();
+  final promptController = TextEditingController();
   bool warmFilter = false;
   WeddingReelTemplate? selectedTemplate;
   File? couplePhoto;
@@ -52,7 +53,35 @@ class _WeddingReelsScreenState extends State<WeddingReelsScreen> {
     brideNameController.dispose();
     groomNameController.dispose();
     captionController.dispose();
+    promptController.dispose();
     super.dispose();
+  }
+
+  void _applyPrompt() {
+    final prompt = promptController.text.trim();
+    if (prompt.isEmpty) {
+      setState(() => error = 'Describe the wedding video you want to create.');
+      return;
+    }
+    final text = prompt.toLowerCase();
+    final categoryPreset = text.contains('bride') || text.contains('dulhan') || text.contains('entry')
+        ? 'bride_groom_entry'
+        : text.contains('haldi') || text.contains('mehndi') || text.contains('sangeet') || text.contains('family')
+            ? 'family_moments'
+            : text.contains('ceremony') || text.contains('nikah') || text.contains('varmala') || text.contains('phere')
+                ? 'ceremony'
+                : text.contains('teaser') || text.contains('trailer')
+                    ? 'teaser'
+                    : 'couple_entry';
+    final title = prompt.length > 54 ? '${prompt.substring(0, 51).trim()}…' : prompt;
+    setState(() {
+      preset = categoryPreset;
+      titleController.text = title;
+      captionController.text = 'A wedding story made with love';
+      warmFilter = text.contains('romantic') || text.contains('golden') || text.contains('cinematic') || text.contains('warm');
+      selectedTemplate = null;
+      error = null;
+    });
   }
 
   Future<void> _pickCouplePhoto() async {
@@ -366,17 +395,46 @@ class _WeddingReelsScreenState extends State<WeddingReelsScreen> {
       const Text('Personalize your wedding reel with a couple photo, names and message. The app renders a vertical 9:16 MP4 from your saved wedding clips and music. Your source files remain unchanged.'),
       const SizedBox(height:10),
       Card(
-        child: ListTile(
-          leading: const Icon(Icons.face_retouching_natural),
-          title: const Text('AI Couple Face Replacement'),
-          subtitle: const Text('Replace both faces in a wedding video using two consented couple photos'),
-          trailing: const Icon(Icons.chevron_right),
-          onTap: () => Navigator.of(context).push(MaterialPageRoute(
-            builder: (_) => WeddingAiCoupleSwapScreen(
-              projectId: widget.projectId,
-              projectTitle: widget.projectTitle,
-            ),
-          )),
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Row(
+                children: [
+                  Icon(Icons.auto_awesome, color: Color(0xFF6F2438)),
+                  SizedBox(width: 8),
+                  Expanded(
+                    child: Text('ChatGPT-style Wedding Prompt Assistant',
+                      style: TextStyle(fontWeight: FontWeight.w700)),
+                  ),
+                  Chip(label: Text('Free')),
+                ],
+              ),
+              const SizedBox(height: 6),
+              const Text('Describe the wedding reel in your own words. The lightweight on-device helper chooses an edit style and prepares the title, caption and colour mood. No ChatGPT API or extra AI model download is used.'),
+              const SizedBox(height: 10),
+              TextField(
+                controller: promptController,
+                minLines: 2,
+                maxLines: 4,
+                textCapitalization: TextCapitalization.sentences,
+                decoration: const InputDecoration(
+                  border: OutlineInputBorder(),
+                  hintText: 'Example: Make a romantic cinematic Gujarati wedding reel with golden warm colours',
+                ),
+              ),
+              const SizedBox(height: 8),
+              FilledButton.icon(
+                onPressed: rendering ? null : _applyPrompt,
+                icon: const Icon(Icons.auto_fix_high),
+                label: const Text('Apply prompt to my video'),
+              ),
+              const SizedBox(height: 4),
+              const Text('Creates a real MP4 from your saved clips and music on this phone. It does not generate new AI footage from text.',
+                style: TextStyle(fontSize: 12, color: Colors.black54)),
+            ],
+          ),
         ),
       ),
       const SizedBox(height:12),
