@@ -26,7 +26,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   StreamSubscription<Uri>? _linkSubscription;
   Timer? _statusRefreshTimer;
   bool _refreshing = false;
-  bool _busy = false, _uploading = false, _autoDeleteConsent = false, _pauseRequested = false;
+  bool _busy = false, _uploading = false, _uploadPaused = false, _autoDeleteConsent = false, _pauseRequested = false;
   String? _currentUploadName;
   int _selectedTab = 0;
   double _uploadProgress = 0;
@@ -433,24 +433,35 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   Future<void> _resumePendingUploads() async {
-    if (_order == null) {
-      await _loadOrder();
-    }
-    final orderId = _order?['id']?.toString();
-    if (orderId == null) {
-      setState(() => _status = 'Please refresh your wedding account before resuming.');
-      return;
-    }
-    final items = _pendingUploads.where((item) => item.orderId == orderId).toList();
-    if (items.isEmpty) {
-      setState(() => _status = 'No saved uploads for this wedding account.');
-      return;
-    }
+    if (_busy || _uploading) return;
     setState(() { _busy = true; _status = null; });
     try {
+      if (_order == null) await _loadOrder();
+      final orderId = _order?['id']?.toString();
+      if (orderId == null) {
+        throw Exception('Please refresh your wedding account before resuming.');
+      }
+
+      // Reload the native persistent queue at the moment Resume is tapped.
+      // This avoids relying on a stale in-memory list after pause/app restart.
+      final savedItems = await PersistentVideo.pending();
+      if (mounted) setState(() => _pendingUploads = savedItems);
+      final items = savedItems.where((item) => item.orderId == orderId).toList();
+      if (items.isEmpty) {
+        throw Exception('No saved video was found on this phone. Please choose the same video again.');
+      }
+
+      if (mounted) setState(() {
+        _uploadPaused = false;
+        _pauseRequested = false;
+        _busy = false;
+      });
       await _uploadPendingVideos(items);
     } catch (e) {
-      if (mounted) setState(() => _status = 'Resume upload: $e');
+      if (mounted) setState(() {
+        _status = 'Resume upload: $e';
+        _uploadPaused = true;
+      });
     } finally {
       if (mounted) setState(() { _busy = false; _uploading = false; });
     }
@@ -466,7 +477,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       setState(() => _status = 'These videos are already uploaded.');
       return;
     }
-    setState(() { _uploading = true; _busy = false; _pauseRequested = false; });
+    setState(() { _uploading = true; _uploadPaused = false; _busy = false; _pauseRequested = false; });
     var completed = 0;
     for (final item in pending) {
       if (!mounted) return;
@@ -524,9 +535,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         );
       } on UploadPausedException {
         if (mounted) setState(() {
-          _status = 'Upload paused safely. Tap Resume Upload to continue from the saved Google Drive checkpoint.';
+          _status = 'Upload paused safely at the last confirmed Google Drive checkpoint. Tap Resume Upload to continue from that exact byte.';
           _uploading = false;
-          _currentUploadName = null;
+          _uploadPaused = true;
+          _pauseRequested = false;
           _estimatedUploadRemaining = null;
         });
         return;
@@ -547,6 +559,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       _sharePin = null;
       _status = '${completed} video(s) uploaded successfully. You can share all videos using one private link.';
       _uploading = false;
+      _uploadPaused = false;
+      _pauseRequested = false;
       _currentUploadName = null;
       _estimatedUploadRemaining = Duration.zero;
       _uploadProgress = 1;
@@ -867,7 +881,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     )).toList(),
                   if (videoDeleted)
                     const Text('Some or all Google Drive copies were deleted. The phone originals remain untouched.'),
-                  if (_pendingUploads.any((p) => p.orderId == (_order?['id']?.toString() ?? '')))
+                  if (!_uploadPaused && _pendingUploads.any((p) => p.orderId == (_order?['id']?.toString() ?? '')))
                     Padding(
                       padding: const EdgeInsets.only(bottom: 10),
                       child: SizedBox(
@@ -888,17 +902,35 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     )
                   else
                     const Text('This wedding has reached its 10-video limit or is locked.'),
-                  if (_uploading) ...[
+                  if (_uploading || _uploadPaused) ...[
                     const SizedBox(height: 14),
                     Row(children: [
-                      const Expanded(child: Text('Uploading to your Google Drive…', style: TextStyle(fontWeight: FontWeight.w700))),
+                      Expanded(child: Text(_uploadPaused ? 'Upload paused — ready to resume' : 'Uploading to your Google Drive…', style: const TextStyle(fontWeight: FontWeight.w700))),
                       FilledButton.icon(
-                        onPressed: _pauseRequested ? null : () => setState(() {
-                          _pauseRequested = true;
-                          _status = 'Pause requested. Upload will stop safely after the current chunk.';
-                        }),
-                        icon: Icon(_pauseRequested ? Icons.hourglass_top_rounded : Icons.pause_circle_filled, size: 28),
-                        label: Text(_pauseRequested ? 'Pausing…' : 'PAUSE UPLOAD', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+                        onPressed: _uploadPaused
+                            ? _resumePendingUploads
+                            : _pauseRequested
+                                ? null
+                                : () => setState(() {
+                                      _pauseRequested = true;
+                                      _status = 'Pause requested. Upload will stop safely after the current chunk.';
+                                    }),
+                        icon: Icon(
+                          _uploadPaused
+                              ? Icons.play_circle_fill
+                              : _pauseRequested
+                                  ? Icons.hourglass_top_rounded
+                                  : Icons.pause_circle_filled,
+                          size: 28,
+                        ),
+                        label: Text(
+                          _uploadPaused
+                              ? 'RESUME UPLOAD'
+                              : _pauseRequested
+                                  ? 'Pausing…'
+                                  : 'PAUSE UPLOAD',
+                          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+                        ),
                         style: FilledButton.styleFrom(
                           backgroundColor: const Color(0xFF6F2438),
                           foregroundColor: Colors.white,
