@@ -64,21 +64,46 @@ export default {
     await control(env,{action:"worker_complete",downloadId:session.downloadId,shareLinkId:session.shareLinkId,bytesTransferred:0,completed:false}).catch(()=>{});
     return new Response("The video size could not be verified.",{status:502});
   }
+  const rangeHeader = play ? request.headers.get("range") : null;
   let upstream;
   try {
-    upstream = await fetch("https://www.googleapis.com/drive/v3/files/"+encodeURIComponent(session.fileId)+"?alt=media",{headers:{authorization:"Bearer "+session.googleAccessToken}});
+    const headers = {authorization:"Bearer "+session.googleAccessToken};
+    if (rangeHeader) headers.range = rangeHeader;
+    upstream = await fetch("https://www.googleapis.com/drive/v3/files/"+encodeURIComponent(session.fileId)+"?alt=media",{headers});
   } catch (_) {
     await control(env,{action:"worker_complete",downloadId:session.downloadId,shareLinkId:session.shareLinkId,bytesTransferred:0,completed:false}).catch(()=>{});
     return new Response("Google Drive could not provide the video.",{status:502});
   }
-  if (!upstream.ok || !upstream.body || upstream.status !== 200) {
+  if (upstream.status === 416) {
+    await control(env,{action:"worker_complete",downloadId:session.downloadId,shareLinkId:session.shareLinkId,bytesTransferred:0,completed:false}).catch(()=>{});
+    return new Response(null,{status:416,headers:{"content-range":upstream.headers.get("content-range")||"bytes */"+expected,"accept-ranges":"bytes","cache-control":"private, no-store"}});
+  }
+  const ranged = Boolean(rangeHeader);
+  if (!upstream.ok || !upstream.body || (ranged ? upstream.status !== 206 : upstream.status !== 200)) {
     await control(env,{action:"worker_complete",downloadId:session.downloadId,shareLinkId:session.shareLinkId,bytesTransferred:0,completed:false}).catch(()=>{});
     return new Response("Google Drive could not provide the video.",{status:502});
   }
-  const upstreamLength = Number(upstream.headers.get("content-length") || 0);
-  if (upstreamLength > 0 && upstreamLength !== expected) {
-    await control(env,{action:"worker_complete",downloadId:session.downloadId,shareLinkId:session.shareLinkId,bytesTransferred:0,completed:false}).catch(()=>{});
-    return new Response("The video size did not match the saved file.",{status:502});
+  let responseLength = expected;
+  let contentRange = null;
+  if (ranged) {
+    contentRange = upstream.headers.get("content-range");
+    const match = contentRange && contentRange.match(/^bytes (\d+)-(\d+)\/(\d+)$/);
+    if (!match || Number(match[3]) !== expected || Number(match[2]) < Number(match[1])) {
+      await control(env,{action:"worker_complete",downloadId:session.downloadId,shareLinkId:session.shareLinkId,bytesTransferred:0,completed:false}).catch(()=>{});
+      return new Response("The video range could not be verified.",{status:502});
+    }
+    responseLength = Number(match[2]) - Number(match[1]) + 1;
+    const upstreamLength = Number(upstream.headers.get("content-length") || 0);
+    if (upstreamLength > 0 && upstreamLength !== responseLength) {
+      await control(env,{action:"worker_complete",downloadId:session.downloadId,shareLinkId:session.shareLinkId,bytesTransferred:0,completed:false}).catch(()=>{});
+      return new Response("The video range size did not match.",{status:502});
+    }
+  } else {
+    const upstreamLength = Number(upstream.headers.get("content-length") || 0);
+    if (upstreamLength > 0 && upstreamLength !== expected) {
+      await control(env,{action:"worker_complete",downloadId:session.downloadId,shareLinkId:session.shareLinkId,bytesTransferred:0,completed:false}).catch(()=>{});
+      return new Response("The video size did not match the saved file.",{status:502});
+    }
   }
   const reader=upstream.body.getReader(); let transferred=0; let finished=false;
   const finish=async(completed)=>{
@@ -91,23 +116,26 @@ export default {
       try{
         const part=await reader.read();
         if(part.done){
-          const complete=transferred===expected; await finish(complete);
-          if(complete)controller.close(); else controller.error(new Error("The full video was not streamed."));
+          const complete=!play && !ranged && transferred===expected; await finish(complete);
+          if(transferred===responseLength)controller.close(); else controller.error(new Error("The video stream ended before the requested bytes were delivered."));
           return;
         }
         transferred+=part.value.byteLength;
-        if(transferred>expected){await finish(false).catch(()=>{});controller.error(new Error("More bytes than expected."));return;}
+        if(transferred>responseLength){await finish(false).catch(()=>{});controller.error(new Error("More bytes than requested."));return;}
         controller.enqueue(part.value);
       }catch(error){await finish(false).catch(()=>{});controller.error(error);}
     },
     async cancel(reason){try{await reader.cancel(reason);}catch(_){} await finish(false).catch(()=>{});}
   });
-  return new Response(stream,{status:200,headers:{
+  const responseHeaders = {
     "content-type":session.mimeType||"application/octet-stream",
-    "content-length":String(expected),
+    "content-length":String(responseLength),
     "content-disposition":(play?'inline':'attachment')+'; filename="'+safeFilename(session.filename)+'"',
     "cache-control":"private, no-store",
     "x-content-type-options":"nosniff"
-  }});
+  };
+  if (play) responseHeaders["accept-ranges"] = "bytes";
+  if (ranged) responseHeaders["content-range"] = contentRange;
+  return new Response(stream,{status:ranged?206:200,headers:responseHeaders});
  }
 };
