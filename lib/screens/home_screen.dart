@@ -26,6 +26,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   StreamSubscription<Uri>? _linkSubscription;
   Timer? _statusRefreshTimer;
   bool _refreshing = false;
+  void Function()? _abortActiveUploadRequest;
   bool _busy = false, _uploading = false, _uploadPaused = false, _autoDeleteConsent = false, _pauseRequested = false;
   String? _currentUploadName;
   int _selectedTab = 0;
@@ -500,6 +501,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           file: item.toPlatformFile(),
           streamFromOffset: item.streamFrom,
           shouldPause: () => _pauseRequested,
+          onAbortHandler: (abort) => _abortActiveUploadRequest = abort,
           onProgress: (value) {
             if (!mounted) return;
             final nowElapsed = _uploadProgressInterval.elapsed;
@@ -930,7 +932,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                     ? null
                                     : () => setState(() {
                                           _pauseRequested = true;
-                                          _status = 'Pause requested. Upload will stop at the next confirmed safe checkpoint.';
+                                          _status = 'Stopping upload request… checking the last bytes confirmed by Google Drive.';
+                                          _abortActiveUploadRequest?.call();
                                         }),
                             icon: Icon(
                               _uploadPaused
