@@ -21,7 +21,7 @@ int _nextAdaptiveChunkSize(int bytes, Duration elapsed) {
   final bytesPerSecond = bytes * 1000 / milliseconds;
   final target = (bytesPerSecond * 4).round();
   final aligned = (target ~/ _driveGranularity) * _driveGranularity;
-  return aligned.clamp(_minUploadChunkBytes, _maxUploadChunkBytes);
+  return aligned.clamp(_minUploadChunkBytes, _maxUploadChunkBytes).toInt();
 }
 
 Map<String, dynamic> _asMap(dynamic value) {
