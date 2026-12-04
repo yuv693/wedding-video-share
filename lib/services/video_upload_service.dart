@@ -78,6 +78,7 @@ class VideoUploadService {
     required void Function(double progress) onProgress,
     Stream<List<int>> Function(int offset)? streamFromOffset,
     bool Function()? shouldPause,
+    void Function(void Function()?)? onAbortHandler,
   }) async {
     if (file.size <= 0 || file.size > maxVideoBytes) {
       throw Exception('Choose a video larger than 0 bytes and no bigger than 40 GB.');
@@ -102,6 +103,9 @@ class VideoUploadService {
       final iterator = StreamIterator<List<int>>(source);
       // Reuse one HTTP connection for all chunks in this upload.
       final client = http.Client();
+      // Closing this client aborts an in-flight PUT. On resume, the server's
+      // resumable-session probe is the source of truth for accepted bytes.
+      onAbortHandler?.call(client.close);
       final buffered = <int>[];
       var sourceEnded = false;
       var current = Uint8List(0);
@@ -219,6 +223,7 @@ class VideoUploadService {
           throw Exception('Google Drive upload failed (HTTP ${response.statusCode}). Please retry.');
         }
       } finally {
+        onAbortHandler?.call(null);
         await iterator.cancel();
         client.close();
       }
