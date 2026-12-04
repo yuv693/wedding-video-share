@@ -904,63 +904,101 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     const Text('This wedding has reached its 10-video limit or is locked.'),
                   if (_uploading || _uploadPaused) ...[
                     const SizedBox(height: 14),
-                    Row(children: [
-                      Expanded(child: Text(_uploadPaused ? 'Upload paused — ready to resume' : 'Uploading to your Google Drive…', style: const TextStyle(fontWeight: FontWeight.w700))),
-                      FilledButton.icon(
-                        onPressed: _uploadPaused
-                            ? _resumePendingUploads
-                            : _pauseRequested
-                                ? null
-                                : () => setState(() {
-                                      _pauseRequested = true;
-                                      _status = 'Pause requested. Upload will stop safely after the current chunk.';
-                                    }),
-                        icon: Icon(
-                          _uploadPaused
-                              ? Icons.play_circle_fill
-                              : _pauseRequested
-                                  ? Icons.hourglass_top_rounded
-                                  : Icons.pause_circle_filled,
-                          size: 28,
+                    Container(
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(
+                        gradient: const LinearGradient(
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                          colors: [Color(0xFFFFF8F3), Color(0xFFF4EAE6)],
                         ),
-                        label: Text(
-                          _uploadPaused
-                              ? 'RESUME UPLOAD'
-                              : _pauseRequested
-                                  ? 'Pausing…'
-                                  : 'PAUSE UPLOAD',
-                          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
-                        ),
-                        style: FilledButton.styleFrom(
-                          backgroundColor: const Color(0xFF6F2438),
-                          foregroundColor: Colors.white,
-                          minimumSize: const Size(150, 52),
-                          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                        ),
+                        borderRadius: BorderRadius.circular(18),
+                        border: Border.all(color: const Color(0xFFE5C9B6)),
                       ),
-                    ]),
-                    if (_currentUploadName != null) Text(_currentUploadName!, maxLines: 1, overflow: TextOverflow.ellipsis),
-                    const SizedBox(height: 8),
-                    LinearProgressIndicator(value: _uploadProgress),
-                    const SizedBox(height: 6),
-                    Text('${(_uploadProgress * 100).toStringAsFixed(1)}% uploaded · adaptive 4–16 MB resumable chunks'),
-                    if (_currentUploadName != null) ...[
-                      const SizedBox(height: 5),
-                      Text(
-                        _estimatedUploadRemaining == null
-                            ? 'Calculating remaining time…'
-                            : _estimatedUploadRemaining == Duration.zero
-                                ? 'This video upload is finishing…'
-                                : 'Estimated time left for this video: ${_formatUploadDuration(_estimatedUploadRemaining!)}',
-                        style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-                      ),
-                      if (_smoothedUploadBytesPerSecond > 0)
-                        Text(
-                          'Current video: ${_formatUploadBytes((_lastFileProgress * _currentUploadSizeBytes).round())} / ${_formatUploadBytes(_currentUploadSizeBytes)} · ${_formatUploadBytes(_smoothedUploadBytesPerSecond.round())}/sec',
-                          style: const TextStyle(fontSize: 12, color: Colors.black54),
-                        ),
-                    ],
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Row(children: [
+                          const Icon(Icons.favorite_rounded, color: burgundy, size: 22),
+                          const SizedBox(width: 8),
+                          Expanded(child: Text(
+                            _uploadPaused ? 'Your wedding memories are paused' : 'Sending your wedding memories',
+                            style: const TextStyle(color: burgundy, fontWeight: FontWeight.w800, fontSize: 15),
+                          )),
+                          FilledButton.icon(
+                            onPressed: _uploadPaused
+                                ? _resumePendingUploads
+                                : _pauseRequested
+                                    ? null
+                                    : () => setState(() {
+                                          _pauseRequested = true;
+                                          _status = 'Pause requested. Upload will stop at the next confirmed safe checkpoint.';
+                                        }),
+                            icon: Icon(
+                              _uploadPaused
+                                  ? Icons.play_circle_fill
+                                  : _pauseRequested
+                                      ? Icons.hourglass_top_rounded
+                                      : Icons.pause_circle_filled,
+                              size: 25,
+                            ),
+                            label: Text(
+                              _uploadPaused
+                                  ? 'RESUME'
+                                  : _pauseRequested
+                                      ? 'Pausing…'
+                                      : 'PAUSE',
+                              style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
+                            ),
+                            style: FilledButton.styleFrom(
+                              backgroundColor: burgundy,
+                              foregroundColor: Colors.white,
+                              minimumSize: const Size(112, 46),
+                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
+                            ),
+                          ),
+                        ]),
+                        if (_currentUploadName != null) ...[
+                          const SizedBox(height: 14),
+                          Text(_currentUploadName!, maxLines: 1, overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontWeight: FontWeight.w700, color: Color(0xFF49343A))),
+                          const SizedBox(height: 8),
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(20),
+                            child: LinearProgressIndicator(
+                              value: _lastFileProgress,
+                              minHeight: 11,
+                              backgroundColor: const Color(0xFFE8D8D0),
+                              valueColor: const AlwaysStoppedAnimation<Color>(burgundy),
+                            ),
+                          ),
+                          const SizedBox(height: 7),
+                          Row(children: [
+                            Expanded(child: Text(
+                              '${(_lastFileProgress * 100).toStringAsFixed(1)}% of this video uploaded',
+                              style: const TextStyle(color: burgundy, fontWeight: FontWeight.w800, fontSize: 13),
+                            )),
+                            Text(
+                              '${_formatUploadBytes((_lastFileProgress * _currentUploadSizeBytes).round())} / ${_formatUploadBytes(_currentUploadSizeBytes)}',
+                              style: const TextStyle(color: Color(0xFF66575B), fontSize: 11, fontWeight: FontWeight.w600),
+                            ),
+                          ]),
+                          const SizedBox(height: 5),
+                          Text(
+                            _estimatedUploadRemaining == null
+                                ? 'Calculating remaining time…'
+                                : _estimatedUploadRemaining == Duration.zero
+                                    ? 'This video upload is finishing…'
+                                    : 'Estimated time left: ${_formatUploadDuration(_estimatedUploadRemaining!)}',
+                            style: const TextStyle(fontSize: 12, color: Color(0xFF66575B), fontWeight: FontWeight.w600),
+                          ),
+                          if (_smoothedUploadBytesPerSecond > 0)
+                            Text(
+                              '${_formatUploadBytes(_smoothedUploadBytesPerSecond.round())}/sec · progress updates as Google Drive confirms each chunk',
+                              style: const TextStyle(fontSize: 11, color: Color(0xFF66575B)),
+                            ),
+                        ],
+                      ]),
+                    ),
                   ],
                   if (!paid) const Text('Payment is needed only when you share your uploaded video.', style: TextStyle(color: Colors.black54)),
                   if (_driveEmail == null) const Text('Connect Google Drive before uploading.', style: TextStyle(color: Colors.black54)),
