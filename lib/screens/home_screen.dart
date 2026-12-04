@@ -851,7 +851,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     const SizedBox(height: 8),
                     LinearProgressIndicator(value: _uploadProgress),
                     const SizedBox(height: 6),
-                    Text('${(_uploadProgress * 100).toStringAsFixed(1)}% uploaded · resumable 16 MB chunks'),
+                    Text('${(_uploadProgress * 100).toStringAsFixed(1)}% uploaded · adaptive 4–16 MB resumable chunks'),
                   ],
                   if (!paid) const Text('Payment is needed only when you share your uploaded video.', style: TextStyle(color: Colors.black54)),
                   if (_driveEmail == null) const Text('Connect Google Drive before uploading.', style: TextStyle(color: Colors.black54)),
