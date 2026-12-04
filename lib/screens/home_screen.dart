@@ -30,6 +30,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   String? _currentUploadName;
   int _selectedTab = 0;
   double _uploadProgress = 0;
+  int _currentUploadSizeBytes = 0;
+  double _lastFileProgress = 0;
+  double _smoothedUploadBytesPerSecond = 0;
+  bool _hasProgressBaseline = false;
+  final Stopwatch _uploadProgressInterval = Stopwatch();
+  Duration? _estimatedUploadRemaining;
   String? _status, _driveEmail, _shareUrl, _sharePin;
   Map<String, dynamic>? _order, _quota;
   List<Map<String, dynamic>> _videos = [];
@@ -37,6 +43,22 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   List<PersistentVideo> _pendingUploads = [];
 
   int get _activeVideoCount => _videos.where((v) => v['upload_status'] != 'deleted' && v['deleted_at'] == null).length;
+
+  String _formatUploadDuration(Duration duration) {
+    final seconds = duration.inSeconds;
+    if (seconds < 60) return '$seconds sec';
+    final minutes = duration.inMinutes;
+    if (minutes < 60) return '$minutes min ${seconds % 60} sec';
+    final hours = duration.inHours;
+    return '$hours hr ${minutes % 60} min';
+  }
+
+  String _formatUploadBytes(int bytes) {
+    if (bytes >= 1024 * 1024 * 1024) {
+      return '${(bytes / (1024 * 1024 * 1024)).toStringAsFixed(2)} GB';
+    }
+    return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
+  }
 
   @override
   void initState() {
@@ -450,6 +472,14 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       if (!mounted) return;
       setState(() {
         _currentUploadName = item.name;
+        _currentUploadSizeBytes = item.size;
+        _lastFileProgress = 0;
+        _smoothedUploadBytesPerSecond = 0;
+        _hasProgressBaseline = false;
+        _estimatedUploadRemaining = null;
+        _uploadProgressInterval
+          ..reset()
+          ..start();
         _status = 'Uploading video ${completed + 1} of ${pending.length}: ${item.name}';
         _uploadProgress = completed / pending.length;
       });
@@ -460,7 +490,36 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           streamFromOffset: item.streamFrom,
           shouldPause: () => _pauseRequested,
           onProgress: (value) {
-            if (mounted) setState(() => _uploadProgress = (completed + value) / pending.length);
+            if (!mounted) return;
+            final nowElapsed = _uploadProgressInterval.elapsed;
+            if (!_hasProgressBaseline) {
+              _hasProgressBaseline = true;
+              _lastFileProgress = value;
+              _uploadProgressInterval
+                ..reset()
+                ..start();
+            } else {
+              final deltaProgress = (value - _lastFileProgress).clamp(0.0, 1.0);
+              final elapsedSeconds = nowElapsed.inMilliseconds / 1000;
+              if (deltaProgress > 0 && elapsedSeconds > 0) {
+                final instantSpeed = deltaProgress * _currentUploadSizeBytes / elapsedSeconds;
+                _smoothedUploadBytesPerSecond = _smoothedUploadBytesPerSecond == 0
+                    ? instantSpeed
+                    : (_smoothedUploadBytesPerSecond * 0.7) + (instantSpeed * 0.3);
+                final remainingBytes = ((1 - value).clamp(0.0, 1.0) * _currentUploadSizeBytes).round();
+                _estimatedUploadRemaining = Duration(
+                  seconds: (remainingBytes / _smoothedUploadBytesPerSecond).ceil(),
+                );
+                _uploadProgressInterval
+                  ..reset()
+                  ..start();
+              }
+              _lastFileProgress = value;
+            }
+            setState(() {
+              _uploadProgress = (completed + value) / pending.length;
+              if (value >= 1) _estimatedUploadRemaining = Duration.zero;
+            });
           },
         );
       } on UploadPausedException {
@@ -468,6 +527,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           _status = 'Upload paused safely. Tap Resume Upload to continue from the saved Google Drive checkpoint.';
           _uploading = false;
           _currentUploadName = null;
+          _estimatedUploadRemaining = null;
         });
         return;
       }
@@ -488,6 +548,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       _status = '${completed} video(s) uploaded successfully. You can share all videos using one private link.';
       _uploading = false;
       _currentUploadName = null;
+      _estimatedUploadRemaining = Duration.zero;
       _uploadProgress = 1;
     });
     await _loadOrder();
@@ -852,6 +913,22 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     LinearProgressIndicator(value: _uploadProgress),
                     const SizedBox(height: 6),
                     Text('${(_uploadProgress * 100).toStringAsFixed(1)}% uploaded · adaptive 4–16 MB resumable chunks'),
+                    if (_currentUploadName != null) ...[
+                      const SizedBox(height: 5),
+                      Text(
+                        _estimatedUploadRemaining == null
+                            ? 'Calculating remaining time…'
+                            : _estimatedUploadRemaining == Duration.zero
+                                ? 'This video upload is finishing…'
+                                : 'Estimated time left for this video: ${_formatUploadDuration(_estimatedUploadRemaining!)}',
+                        style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                      ),
+                      if (_smoothedUploadBytesPerSecond > 0)
+                        Text(
+                          'Current video: ${_formatUploadBytes((_lastFileProgress * _currentUploadSizeBytes).round())} / ${_formatUploadBytes(_currentUploadSizeBytes)} · ${_formatUploadBytes(_smoothedUploadBytesPerSecond.round())}/sec',
+                          style: const TextStyle(fontSize: 12, color: Colors.black54),
+                        ),
+                    ],
                   ],
                   if (!paid) const Text('Payment is needed only when you share your uploaded video.', style: TextStyle(color: Colors.black54)),
                   if (_driveEmail == null) const Text('Connect Google Drive before uploading.', style: TextStyle(color: Colors.black54)),
