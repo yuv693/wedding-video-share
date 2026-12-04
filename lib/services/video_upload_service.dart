@@ -9,8 +9,20 @@ import 'package:http/http.dart' as http;
 import 'backend.dart';
 
 const int maxVideoBytes = 40000000000;
-const int uploadChunkBytes = 8 * 1024 * 1024;
+const int uploadChunkBytes = 16 * 1024 * 1024;
+const int _minUploadChunkBytes = 4 * 1024 * 1024;
+const int _maxUploadChunkBytes = 16 * 1024 * 1024;
 const int _driveGranularity = 256 * 1024;
+
+// Aim for roughly four seconds per chunk. Keep chunks within a mobile-safe
+// 4–16 MiB range and align them to Drive's required 256 KiB granularity.
+int _nextAdaptiveChunkSize(int bytes, Duration elapsed) {
+  final milliseconds = max(1, elapsed.inMilliseconds);
+  final bytesPerSecond = bytes * 1000 / milliseconds;
+  final target = (bytesPerSecond * 4).round();
+  final aligned = (target ~/ _driveGranularity) * _driveGranularity;
+  return aligned.clamp(_minUploadChunkBytes, _maxUploadChunkBytes).toInt();
+}
 
 Map<String, dynamic> _asMap(dynamic value) {
   if (value is Map<String, dynamic>) return value;
@@ -66,6 +78,7 @@ class VideoUploadService {
     required void Function(double progress) onProgress,
     Stream<List<int>> Function(int offset)? streamFromOffset,
     bool Function()? shouldPause,
+    void Function(void Function()?)? onAbortHandler,
   }) async {
     if (file.size <= 0 || file.size > maxVideoBytes) {
       throw Exception('Choose a video larger than 0 bytes and no bigger than 40 GB.');
@@ -88,11 +101,18 @@ class VideoUploadService {
         throw Exception('Android did not provide a video stream. Please select the video again.');
       }
       final iterator = StreamIterator<List<int>>(source);
+      // Reuse one HTTP connection for all chunks in this upload.
+      final client = http.Client();
+      // Closing this client aborts an in-flight PUT. On resume, the server's
+      // resumable-session probe is the source of truth for accepted bytes.
+      onAbortHandler?.call(client.close);
       final buffered = <int>[];
       var sourceEnded = false;
       var current = Uint8List(0);
       var currentOffset = 0;
       var retries = 0;
+      var targetChunkBytes = uploadChunkBytes;
+      final chunkStopwatch = Stopwatch();
 
       Future<void> fillBuffer(int wanted) async {
         while (buffered.length < wanted && !sourceEnded) {
@@ -122,7 +142,7 @@ class VideoUploadService {
             current = Uint8List(0);
             currentOffset = 0;
             final remaining = file.size - offset;
-            final requested = min(uploadChunkBytes, remaining);
+            final requested = min(targetChunkBytes, remaining);
             await fillBuffer(requested);
             if (buffered.isEmpty) {
               throw Exception('The selected video stream ended before the full file was read.');
@@ -134,6 +154,9 @@ class VideoUploadService {
             current = Uint8List.fromList(buffered.sublist(0, take));
             buffered.removeRange(0, take);
             currentOffset = 0;
+            chunkStopwatch
+              ..reset()
+              ..start();
           }
 
           final remainingChunk = current.length - currentOffset;
@@ -141,7 +164,7 @@ class VideoUploadService {
           final endByte = startByte + remainingChunk - 1;
           http.Response response;
           try {
-            response = await http.put(
+            response = await client.put(
               uri,
               headers: {
                 'Content-Type': mime,
@@ -151,6 +174,7 @@ class VideoUploadService {
               body: Uint8List.sublistView(current, currentOffset),
             ).timeout(const Duration(minutes: 5));
           } catch (_) {
+            if (shouldPause?.call() == true) throw const UploadPausedException();
             retries++;
             if (retries > 5) {
               throw Exception('Internet interrupted during upload. Reopen the same video to resume.');
@@ -182,6 +206,13 @@ class VideoUploadService {
             retries = 0;
             offset = accepted;
             currentOffset += sent;
+            if (currentOffset >= current.length) {
+              chunkStopwatch.stop();
+              targetChunkBytes = _nextAdaptiveChunkSize(
+                current.length,
+                chunkStopwatch.elapsed,
+              );
+            }
             onProgress(min(0.999, offset / file.size));
             continue;
           }
@@ -192,7 +223,9 @@ class VideoUploadService {
           throw Exception('Google Drive upload failed (HTTP ${response.statusCode}). Please retry.');
         }
       } finally {
+        onAbortHandler?.call(null);
         await iterator.cancel();
+        client.close();
       }
     }
 

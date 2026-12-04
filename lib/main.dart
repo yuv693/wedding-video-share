@@ -3,11 +3,13 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'screens/welcome_screen.dart';
 import 'screens/home_screen.dart';
 import 'screens/account_recovery_screen.dart';
 import 'services/backend.dart';
+import 'screens/device_install_choice_screen.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -18,8 +20,39 @@ Future<void> main() async {
   runApp(const WeddingVideoShareApp());
 }
 
-class WeddingVideoShareApp extends StatelessWidget {
+class WeddingVideoShareApp extends StatefulWidget {
   const WeddingVideoShareApp({super.key});
+
+  @override
+  State<WeddingVideoShareApp> createState() => _WeddingVideoShareAppState();
+}
+
+class _WeddingVideoShareAppState extends State<WeddingVideoShareApp> {
+  static const _deviceChoiceKey = 'wvs_install_device_choice';
+  String? _deviceChoice;
+  bool _loadingDeviceChoice = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadDeviceChoice();
+  }
+
+  Future<void> _loadDeviceChoice() async {
+    final prefs = await SharedPreferences.getInstance();
+    if (!mounted) return;
+    setState(() {
+      _deviceChoice = prefs.getString(_deviceChoiceKey);
+      _loadingDeviceChoice = false;
+    });
+  }
+
+  Future<void> _saveDeviceChoice(String choice) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_deviceChoiceKey, choice);
+    if (!mounted) return;
+    setState(() => _deviceChoice = choice);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -38,7 +71,11 @@ class WeddingVideoShareApp extends StatelessWidget {
           centerTitle: false,
         ),
       ),
-      home: const AuthGate(),
+      home: _loadingDeviceChoice
+          ? const Scaffold(body: Center(child: CircularProgressIndicator()))
+          : _deviceChoice == null
+              ? DeviceInstallChoiceScreen(onContinue: _saveDeviceChoice)
+              : const AuthGate(),
     );
   }
 }
@@ -124,8 +161,14 @@ class _AuthGateState extends State<AuthGate> {
       if (supabase.auth.currentSession == null) {
         await supabase.auth.signInAnonymously();
       }
-      await _startGoogleDriveConsent();
+      // Collaboration and free studio modules must remain usable even when
+      // this collaborator has not connected a Google Drive account.
       if (mounted) setState(() => _signedIn = true);
+      try {
+        await _startGoogleDriveConsent();
+      } catch (e) {
+        debugPrint('Google Drive setup deferred: $e');
+      }
     } on AuthException catch (e) {
       if (mounted) setState(() => _error =
           'Account setup is not enabled yet. Please contact support. (' + e.message + ')');

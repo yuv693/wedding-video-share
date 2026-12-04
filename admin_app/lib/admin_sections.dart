@@ -20,7 +20,7 @@ class _AdminSectionPageState extends State<AdminSectionPage> {
   final searchController = TextEditingController();
 
   String get action => switch (widget.section) {
-    'history' => 'history',
+    'history' => 'payments',
     'customers' => 'customers',
     'videos' => 'videos',
     _ => 'dashboard',
@@ -42,8 +42,11 @@ class _AdminSectionPageState extends State<AdminSectionPage> {
     if (widget.section == 'profile' || loading) return;
     setState(() { loading = true; error = ''; });
     try {
+      final endpoint = (widget.section == 'dashboard' || widget.section == 'history')
+          ? 'wedding-studio-admin'
+          : 'manual-payment-admin';
       final response = await Supabase.instance.client.functions.invoke(
-        'manual-payment-admin',
+        endpoint,
         body: {'action': action, if (query != null) 'search': query},
       );
       final data = response.data as Map;
@@ -53,10 +56,23 @@ class _AdminSectionPageState extends State<AdminSectionPage> {
       if (!mounted) return;
       setState(() {
         if (widget.section == 'dashboard') {
-          stats = Map<String, dynamic>.from(data['stats'] as Map? ?? {});
+          final billing = Map<String, dynamic>.from(data['billing'] as Map? ?? {});
+          final usage = Map<String, dynamic>.from(data['usage'] as Map? ?? {});
+          stats = {
+            'totalRevenuePaise': billing['razorpayRevenuePaise'] ?? 0,
+            'verifiedPayments': billing['razorpayVerifiedPayments'] ?? 0,
+            'pendingPayments': billing['pendingPayments'] ?? 0,
+            'pendingAmountPaise': 0,
+            'totalOrders': billing['orders'] ?? 0,
+            'totalVideos': usage['uploadedVideos'] ?? 0,
+            'activeShares': usage['activePrivateShareLinks'] ?? 0,
+          };
         } else {
           final key = widget.section == 'history' ? 'payments' : widget.section;
           rows = List<dynamic>.from(data[key] as List? ?? []);
+          if (widget.section == 'history') {
+            rows = rows.where((item) => item is Map && item['gateway'] == 'razorpay').toList();
+          }
         }
       });
     } catch (e) {
@@ -202,38 +218,69 @@ class _AdminSectionPageState extends State<AdminSectionPage> {
                   ListTile(
                     leading: const CircleAvatar(child: Icon(Icons.video_file)),
                     title: Text(item['original_filename']?.toString() ?? 'Wedding video'),
-                    subtitle: Text('${item['customer_email'] ?? 'Guest account'}\nUpload: ${item['upload_status'] ?? '—'} • ${size}\nPayment: ${item['payment_status'] ?? '—'} • ${date(item['uploaded_at'] ?? item['created_at'])}\nOrder: ${item['order_id'] ?? ''}'),
+                    subtitle: Text('${item['customer_email'] ?? 'Guest account'}\nUpload: ${item['upload_status'] ?? '—'} • $size\nPayment: ${item['payment_status'] ?? '—'} • ${date(item['uploaded_at'] ?? item['created_at'])}\nOrder: ${item['order_id'] ?? ''}'),
                     isThreeLine: true,
                     trailing: item['deleted_at'] == null ? const Icon(Icons.check_circle_outline, color: Colors.green) : const Icon(Icons.delete_outline, color: Colors.grey),
                   ),
-                  if (canShare) Align(alignment: Alignment.centerRight, child: Padding(
-                    padding: const EdgeInsets.only(right: 12, bottom: 10),
-                    child: OutlinedButton.icon(
-                      icon: const Icon(Icons.link),
-                      label: const Text('Generate new guest link'),
-                      onPressed: () async {
-                        final yes = await showDialog<bool>(context: context, builder: (c) => AlertDialog(
-                          title: const Text('Generate a new link?'),
-                          content: const Text('This creates a new guest link and PIN and replaces the current active link for this wedding order.'),
-                          actions: [TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')), FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Continue'))],
-                        ));
-                        if (yes != true || !context.mounted) return;
-                        try {
-                          final response = await Supabase.instance.client.functions.invoke('manual-payment-admin', body: {'action': 'create_link', 'order_id': item['order_id'], 'customer_id': item['customer_id']});
-                          final result = response.data as Map;
-                          if (response.status != 200 || result['error'] != null) throw Exception(result['error'] ?? 'Unable to create link');
-                          if (!context.mounted) return;
-                          await showDialog<void>(context: context, builder: (c) => AlertDialog(
-                            title: const Text('New guest link ready'),
-                            content: SelectableText('Link:\n${result['shareUrl']}\n\n6-digit PIN: ${result['downloadPin']}'),
-                            actions: [TextButton(onPressed: () => Navigator.pop(c), child: const Text('Close'))],
+                  if (item['deleted_at'] == null) Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+                    child: Wrap(alignment: WrapAlignment.end, spacing: 8, children: [
+                      OutlinedButton.icon(
+                        icon: const Icon(Icons.delete_outline),
+                        label: const Text('Remove from app'),
+                        style: OutlinedButton.styleFrom(foregroundColor: Theme.of(context).colorScheme.error),
+                        onPressed: () async {
+                          final yes = await showDialog<bool>(context: context, builder: (c) => AlertDialog(
+                            title: const Text('Remove this video from the app?'),
+                            content: const Text('This hides the video from Wedding Video Share and revokes its guest links. The customer’s Google Drive file will NOT be deleted. This cannot be undone from the Admin app.'),
+                            actions: [
+                              TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
+                              FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Remove')),
+                            ],
                           ));
-                        } catch (e) {
-                          if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
-                        }
-                      },
-                    ),
-                  )),
+                          if (yes != true || !context.mounted) return;
+                          try {
+                            final response = await Supabase.instance.client.functions.invoke('wedding-studio-admin', body: {'action': 'remove_video_from_app', 'videoId': item['id']});
+                            final result = response.data as Map;
+                            if (response.status != 200 || result['error'] != null) throw Exception(result['error'] ?? 'Unable to remove video');
+                            if (!context.mounted) return;
+                            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Video hidden from app; guest links revoked. Google Drive file kept.')));
+                            await load(query: searchController.text.trim());
+                          } catch (e) {
+                            if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
+                          }
+                        },
+                      ),
+                      if (canShare) OutlinedButton.icon(
+                        icon: const Icon(Icons.link),
+                        label: const Text('Generate new guest link'),
+                        onPressed: () async {
+                          final yes = await showDialog<bool>(context: context, builder: (c) => AlertDialog(
+                            title: const Text('Generate a new link?'),
+                            content: const Text('This creates a new guest link and PIN and replaces the current active link for this wedding order.'),
+                            actions: [
+                              TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
+                              FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Continue')),
+                            ],
+                          ));
+                          if (yes != true || !context.mounted) return;
+                          try {
+                            final response = await Supabase.instance.client.functions.invoke('manual-payment-admin', body: {'action': 'create_link', 'order_id': item['order_id'], 'customer_id': item['customer_id']});
+                            final result = response.data as Map;
+                            if (response.status != 200 || result['error'] != null) throw Exception(result['error'] ?? 'Unable to create link');
+                            if (!context.mounted) return;
+                            await showDialog<void>(context: context, builder: (c) => AlertDialog(
+                              title: const Text('New guest link ready'),
+                              content: SelectableText('Link:\n${result['shareUrl']}\n\n6-digit PIN: ${result['downloadPin']}'),
+                              actions: [TextButton(onPressed: () => Navigator.pop(c), child: const Text('Close'))],
+                            ));
+                          } catch (e) {
+                            if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
+                          }
+                        },
+                      ),
+                    ]),
+                  ),
                 ]));
               }),
           ],

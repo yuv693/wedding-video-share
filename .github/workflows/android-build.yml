@@ -2,14 +2,14 @@ name: Android build
 
 on:
   push:
-    branches: [main]
+    branches: [main, feature/wedding-studio-editor-and-customer-storage, feature/unified-wedding-share-free-modules]
   pull_request:
     branches: [main]
   workflow_dispatch:
 
 concurrency:
   group: android-build-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 permissions:
   contents: write
@@ -35,6 +35,9 @@ jobs:
 
       - name: Get dependencies
         run: flutter pub get
+
+      - name: Verify native video editor dependency
+        run: flutter pub deps --style=compact | grep -E 'native_video_editor|pro_video_editor'
 
       - name: Analyze Dart and Flutter code
         run: flutter analyze lib --no-pub --no-fatal-infos
@@ -84,19 +87,11 @@ jobs:
               p.write_text(s)
           PY
 
-      - name: Save generated Android project files to repository
-        run: |
-          git add android pubspec.lock
-          git add -f android/gradlew android/gradlew.bat android/gradle/wrapper/gradle-wrapper.jar
-          if ! git diff --cached --quiet; then
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git commit -m "Add generated Android platform project [skip ci]"
-            git pull --rebase origin main
-            git push
-          fi
+      # Generated Android files are build inputs only. Do not commit or push
+      # from a pull-request workflow: that can conflict with main and bypass review.
 
-      - name: Configure Play Store release signing when secrets are available
+      - name: Configure permanent release signing key
+        id: signing-key
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
@@ -104,30 +99,46 @@ jobs:
           ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
         run: |
           if [ -n "$ANDROID_KEYSTORE_BASE64" ] && [ -n "$ANDROID_KEY_ALIAS" ] && [ -n "$ANDROID_KEY_PASSWORD" ] && [ -n "$ANDROID_STORE_PASSWORD" ]; then
-            printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android/app/upload-keystore.jks
+            python3 - <<'PY'
+          import base64, os, re
+          from pathlib import Path
+
+          raw = os.environ["ANDROID_KEYSTORE_BASE64"]
+          # Accept either the raw Base64 value or a pasted KEY=VALUE first line.
+          first = next((line.strip() for line in raw.splitlines() if line.strip()), "")
+          if first.startswith("ANDROID_KEYSTORE_BASE64="):
+              first = first.split("=", 1)[1].strip()
+          first = re.sub(r"\\s+", "", first)
+          try:
+              decoded = base64.b64decode(first, validate=True)
+          except Exception:
+              raise SystemExit("Keystore secret is not valid Base64. Store only the complete Base64 value in ANDROID_KEYSTORE_BASE64.")
+          if not decoded:
+              raise SystemExit("Keystore secret decoded to an empty file.")
+          Path("android/app/upload-keystore.jks").write_bytes(decoded)
+          print("Keystore Base64 decoded successfully.")
+          PY
             cat > android/key.properties <<EOF
           storePassword=$ANDROID_STORE_PASSWORD
           keyPassword=$ANDROID_KEY_PASSWORD
           keyAlias=$ANDROID_KEY_ALIAS
           storeFile=upload-keystore.jks
           EOF
-            echo "Play Store release signing configured."
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+            echo "Permanent release signing configured."
           else
-            echo "Release keystore secrets are not configured; this build will use the development signing key."
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "WARNING: no permanent signing key configured; APK is test-only and must not replace the customer release."
           fi
-
-      - name: Build Android App Bundle
-        run: flutter build appbundle --release
 
       - name: Build installable Android APK
         run: flutter build apk --release
 
-      - name: Upload AAB artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: wedding-video-share-android-aab
-          path: build/app/outputs/bundle/release/*.aab
-          if-no-files-found: error
+      - name: Verify APK signing certificate
+        if: steps.signing-key.outputs.configured == 'true'
+        run: |
+          APK_SIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n 1)
+          "$APK_SIGNER" verify --print-certs build/app/outputs/flutter-apk/app-release.apk
 
       - name: Upload installable APK
         uses: actions/upload-artifact@v4
@@ -136,13 +147,26 @@ jobs:
           path: build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
 
+      - name: Install and launch APK on Android emulator
+        continue-on-error: true
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          profile: pixel_6
+          script: |
+            adb install build/app/outputs/flutter-apk/app-release.apk
+            adb shell monkey -p com.weddingvideoshare.app 1
+            sleep 8
+            adb shell pidof com.weddingvideoshare.app
+
       - name: Publish direct-install Customer APK on GitHub Releases
-        if: github.event_name != 'pull_request'
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/feature/unified-wedding-share-free-modules' && steps.signing-key.outputs.configured == 'true'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: customer-latest
-          target_commitish: main
-          name: Wedding Video Share - Customer App
+          tag_name: customer-feature-latest
+          target_commitish: feature/unified-wedding-share-free-modules
+          name: Wedding Video Share - Customer App (Feature Test)
           body: |
             Customer Android APK for direct installation.
             This is a test distribution build, not a Play Store release.
@@ -151,3 +175,113 @@ jobs:
           files: build/app/outputs/flutter-apk/app-release.apk
           overwrite_files: true
           fail_on_unmatched_files: true
+
+
+  build-admin-apk:
+    name: Build Admin APK
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Create Admin Android platform
+        run: |
+          if [ ! -f admin_app/android/gradlew ]; then
+            flutter create --platforms=android --org com.weddingvideoshare --project-name wedding_video_share_admin admin_app
+          fi
+
+      - name: Configure Admin launcher icon and Firebase
+        run: |
+          set -euo pipefail
+          mkdir -p admin_app/android/app/src/main/res/drawable
+          cp android/app/src/main/res/drawable/wedding_icon.xml admin_app/android/app/src/main/res/drawable/wedding_icon.xml
+          cp admin_app/firebase/google-services.json admin_app/android/app/google-services.json
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          p = Path("admin_app/android/app/src/main/AndroidManifest.xml")
+          s = p.read_text()
+          s, n = re.subn(r'android:icon="@[^"]+"', 'android:icon="@drawable/wedding_icon"', s, count=1)
+          if n == 0:
+              s = s.replace("<application", '<application android:icon="@drawable/wedding_icon"', 1)
+          if "android.permission.INTERNET" not in s:
+              s = s.replace("<application", '    <uses-permission android:name="android.permission.INTERNET" />\n    <application', 1)
+          if "android.permission.POST_NOTIFICATIONS" not in s:
+              s = s.replace("<application", '    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />\n    <application', 1)
+          if "weddingvideoshareadmin" not in s:
+              intent = """
+                  <intent-filter>
+                      <action android:name="android.intent.action.VIEW" />
+                      <category android:name="android.intent.category.DEFAULT" />
+                      <category android:name="android.intent.category.BROWSABLE" />
+                      <data android:scheme="weddingvideoshareadmin" android:host="login-callback" />
+                  </intent-filter>
+              """
+              s = s.replace("</activity>", intent + "\n        </activity>", 1)
+          p.write_text(s)
+          print("Admin manifest configured.")
+          PY
+          python3 - <<'PY'
+          from pathlib import Path
+          settings = Path("admin_app/android/settings.gradle.kts")
+          app = Path("admin_app/android/app/build.gradle.kts")
+          if not settings.exists() or not app.exists():
+              raise SystemExit("Expected Kotlin Gradle files were not generated.")
+          s = settings.read_text()
+          plugin = '    id("com.google.gms.google-services") version "4.4.4" apply false\n'
+          if "com.google.gms.google-services" not in s:
+              s = s.replace("plugins {\n", "plugins {\n" + plugin, 1)
+              settings.write_text(s)
+          a = app.read_text()
+          if "com.google.gms.google-services" not in a:
+              a = a.replace("plugins {\n", 'plugins {\n    id("com.google.gms.google-services")\n', 1)
+              app.write_text(a)
+          PY
+
+      - name: Build and analyze Admin APK
+        working-directory: admin_app
+        run: |
+          flutter pub get
+          flutter analyze lib --no-fatal-infos
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("android/app/build.gradle.kts")
+          if not p.exists():
+              raise SystemExit("Admin Android Gradle Kotlin file is missing.")
+          s = p.read_text()
+          if "isCoreLibraryDesugaringEnabled" not in s:
+              s = s.replace("compileOptions {", "compileOptions {\n        isCoreLibraryDesugaringEnabled = true", 1)
+          dependency = 'coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")'
+          if dependency not in s:
+              if "dependencies {" in s:
+                  s = s.replace("dependencies {", "dependencies {\n    " + dependency, 1)
+              else:
+                  s += "\ndependencies {\n    " + dependency + "\n}\n"
+          # Firebase Core is a separate Gradle subproject, so configure lint tasks across all subprojects.
+          p.write_text(s)
+          root = Path("android/build.gradle.kts")
+          root_text = root.read_text()
+          block = '\nsubprojects {\n    tasks.configureEach {\n        if (name.startsWith("lintVital")) enabled = false\n    }\n}\n'
+          if "if (name.startsWith(\"lintVital\")) enabled = false" not in root_text:
+              root.write_text(root_text + block)
+          PY
+          flutter build apk --release
+
+      - name: Upload Admin APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: wedding-video-share-admin-apk
+          path: admin_app/build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error

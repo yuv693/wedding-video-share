@@ -3,14 +3,15 @@ import 'dart:async';
 import 'package:app_links/app_links.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:qr_flutter/qr_flutter.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:razorpay_flutter/razorpay_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../services/backend.dart';
 import '../widgets/account_access_card.dart';
 import '../services/video_upload_service.dart';
 import '../services/persistent_video_picker.dart';
+import 'wedding_studio_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -21,14 +22,20 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   final _uploadService = VideoUploadService();
   final _appLinks = AppLinks();
+  Razorpay? _razorpay;
   StreamSubscription<Uri>? _linkSubscription;
   Timer? _statusRefreshTimer;
   bool _refreshing = false;
-  bool _busy = false, _uploading = false, _autoDeleteConsent = false, _pauseRequested = false;
+  void Function()? _abortActiveUploadRequest;
+  bool _busy = false, _uploading = false, _uploadPaused = false, _autoDeleteConsent = false, _pauseRequested = false;
   String? _currentUploadName;
-  String? _manualPaymentStatus;
   int _selectedTab = 0;
-  double _uploadProgress = 0;
+  int _currentUploadSizeBytes = 0;
+  double _lastFileProgress = 0;
+  double _smoothedUploadBytesPerSecond = 0;
+  bool _hasProgressBaseline = false;
+  final Stopwatch _uploadProgressInterval = Stopwatch();
+  Duration? _estimatedUploadRemaining;
   String? _status, _driveEmail, _shareUrl, _sharePin;
   Map<String, dynamic>? _order, _quota;
   List<Map<String, dynamic>> _videos = [];
@@ -36,6 +43,22 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   List<PersistentVideo> _pendingUploads = [];
 
   int get _activeVideoCount => _videos.where((v) => v['upload_status'] != 'deleted' && v['deleted_at'] == null).length;
+
+  String _formatUploadDuration(Duration duration) {
+    final seconds = duration.inSeconds;
+    if (seconds < 60) return '$seconds sec';
+    final minutes = duration.inMinutes;
+    if (minutes < 60) return '$minutes min ${seconds % 60} sec';
+    final hours = duration.inHours;
+    return '$hours hr ${minutes % 60} min';
+  }
+
+  String _formatUploadBytes(int bytes) {
+    if (bytes >= 1024 * 1024 * 1024) {
+      return '${(bytes / (1024 * 1024 * 1024)).toStringAsFixed(2)} GB';
+    }
+    return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
+  }
 
   @override
   void initState() {
@@ -57,6 +80,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     _statusRefreshTimer?.cancel();
     _linkSubscription?.cancel();
+    _razorpay?.clear();
     super.dispose();
   }
 
@@ -90,7 +114,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('Start another wedding?'),
-        content: const Text('This creates a separate customer account for a new wedding. The new account needs its own ₹290 payment. Your completed wedding remains saved in the previous account. Your saved Google Drive connection will be reused.'),
+        content: const Text('This creates a separate customer account for a new wedding. The new account needs its own ₹299 payment. Your completed wedding remains saved in the previous account. Your saved Google Drive connection will be reused.'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancel')),
           FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Create new account')),
@@ -153,7 +177,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         _driveEmail = null;
         _shareUrl = null;
         _sharePin = null;
-        _manualPaymentStatus = null;
         _status = 'New wedding account created. Your saved Google Drive is connected.';
       });
       await _refresh();
@@ -174,7 +197,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       await _loadOrder();
       await _loadQuota();
       await _loadNotifications();
-      await _loadManualPaymentStatus();
     } finally {
       _refreshing = false;
     }
@@ -246,6 +268,22 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     }
   }
 
+  Future<void> _switchAccount() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Switch account?'),
+        content: const Text('Save your current wedding work first. You will return to the welcome screen and can recover another account or create a separate customer / photographer account.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Switch account')),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    await supabase.auth.signOut();
+  }
+
   Future<void> _connectDrive() async {
     setState(() { _busy = true; _status = null; });
     try {
@@ -274,116 +312,83 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _loadManualPaymentStatus() async {
-    try {
-      final response = await supabase.functions.invoke('manual-payments', body: {'action': 'status'});
-      final data = _map(response.data);
-      if (response.status == 200 && mounted) {
-        setState(() => _manualPaymentStatus = data['status']?.toString());
-      }
-    } catch (_) {
-      // Payment status remains protected by the server; refresh can retry.
-    }
-  }
-
-  Future<void> _startPayment() async {
+  Future<void> _startRazorpayPayment() async {
     if (!_videos.any((v) => v['upload_status'] == 'uploaded' && v['deleted_at'] == null) || _order == null) {
-      setState(() => _status = 'Upload your wedding video first. Payment is needed when you share it.');
+      setState(() => _status = 'Upload your wedding video first. Payment is needed only when you share it.');
       return;
     }
-    if (_manualPaymentStatus == 'pending') {
-      setState(() => _status = 'Your payment request is already submitted. Please wait for manual verification.');
+    if (_order?['payment_status'] == 'pending_approval') {
+      setState(() => _status = 'Your earlier payment needs automatic status reconciliation. Please refresh or contact support; do not pay again.');
       return;
     }
-
-    const upiId = 'paytm.s4ow732@pty';
-    const payeeName = 'Kausharbanu Yunus Malek';
-    final upiUri = Uri(
-      scheme: 'upi',
-      host: 'pay',
-      queryParameters: {
-        'pa': upiId,
-        'pn': payeeName,
-        'am': '290.00',
-        'cu': 'INR',
-        'tn': 'Wedding Video Share',
-      },
-    );
-    final confirmedPaid = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Pay ₹290 by UPI'),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Text('Scan this QR with any UPI app and pay exactly ₹290.'),
-              const SizedBox(height: 12),
-              QrImageView(data: upiUri.toString(), size: 220),
-              const SizedBox(height: 8),
-              const Text('Kausharbanu Yunus Malek', style: TextStyle(fontWeight: FontWeight.w700)),
-              SelectableText(upiId),
-              TextButton.icon(
-                onPressed: () => Clipboard.setData(const ClipboardData(text: upiId)),
-                icon: const Icon(Icons.copy),
-                label: const Text('Copy UPI ID'),
-              ),
-              OutlinedButton.icon(
-                onPressed: () async {
-                  final launched = await launchUrl(upiUri, mode: LaunchMode.externalApplication);
-                  if (!launched && mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('No UPI app could open the payment link. Scan the QR instead.')),
-                    );
-                  }
-                },
-                icon: const Icon(Icons.account_balance_wallet_outlined),
-                label: const Text('Open UPI app'),
-              ),
-              const SizedBox(height: 8),
-              const Text(
-                'After you pay, tap “I have paid”. Your request will remain pending until the owner checks the payment in Paytm.',
-                textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 12, color: Colors.black54),
-              ),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(dialogContext, true),
-            child: const Text('I have paid'),
-          ),
-        ],
-      ),
-    );
-    if (confirmedPaid != true || !mounted) return;
-
+    if (_order?['payment_status'] == 'paid') {
+      setState(() => _status = 'Your ₹299 payment is already approved. No second payment is needed.');
+      return;
+    }
     setState(() { _busy = true; _status = null; });
     try {
-      final response = await supabase.functions.invoke('manual-payments', body: {
-        'action': 'submit',
-      });
+      final response = await supabase.functions.invoke('razorpay-payments', body: {'action': 'create_order'});
       final data = _map(response.data);
       if (response.status != 200 || data['ok'] != true) {
-        throw Exception(data['note']?.toString() ?? data['error']?.toString() ?? 'Could not submit payment request.');
+        throw Exception(data['note']?.toString() ?? data['error']?.toString() ?? 'Razorpay checkout is not ready.');
       }
-      if (mounted) {
-        setState(() {
-          _manualPaymentStatus = data['status']?.toString() ?? 'pending';
-          _status = 'Payment request submitted. Sharing will unlock only after the owner verifies the ₹290 payment.';
+      final keyId = data['keyId']?.toString();
+      final gatewayOrderId = data['razorpayOrderId']?.toString();
+      if (keyId == null || gatewayOrderId == null) throw Exception('Razorpay order details are incomplete.');
+      final checkout = Razorpay();
+      _razorpay = checkout;
+      checkout.on(Razorpay.EVENT_PAYMENT_SUCCESS, (PaymentSuccessResponse result) async {
+        try {
+          final verify = await supabase.functions.invoke('razorpay-payments', body: {
+            'action': 'verify_payment',
+            'razorpayOrderId': result.orderId ?? gatewayOrderId,
+            'razorpayPaymentId': result.paymentId,
+            'razorpaySignature': result.signature,
+          });
+          final verified = _map(verify.data);
+          if (verify.status != 200 || verified['ok'] != true || verified['verified'] != true) {
+            throw Exception(verified['error']?.toString() ?? 'Server could not verify this payment yet.');
+          }
+          await _loadOrder();
+          if (mounted) setState(() => _status = verified['approved'] == true
+            ? '₹299 Razorpay payment approved. Your private sharing is ready.'
+            : '₹299 Razorpay payment verified by the server. Your sharing is being prepared.');
+        } catch (e) {
+          if (mounted) setState(() => _status = 'Payment received by Razorpay; server verification is pending. Tap Refresh shortly. Do not pay again. ($e)');
+        } finally {
+          checkout.clear();
+          if (identical(_razorpay, checkout)) _razorpay = null;
+          if (mounted) setState(() => _busy = false);
+        }
+      });
+      checkout.on(Razorpay.EVENT_PAYMENT_ERROR, (PaymentFailureResponse result) async {
+        checkout.clear();
+        if (identical(_razorpay, checkout)) _razorpay = null;
+        await _loadOrder();
+        if (mounted) setState(() {
+          _busy = false;
+          _status = 'Razorpay payment was not completed. If money was deducted, do not pay again; refresh and check payment status.';
         });
-      }
+      });
+      checkout.on(Razorpay.EVENT_EXTERNAL_WALLET, (ExternalWalletResponse result) {
+        if (mounted) setState(() => _status = 'External wallet selected: ${result.walletName ?? 'wallet'}. Complete payment in the wallet.');
+      });
+      checkout.open({
+        'key': keyId,
+        'amount': 29900,
+        'currency': 'INR',
+        'name': 'Wedding Video Share',
+        'description': 'One wedding video upload and share',
+        'order_id': gatewayOrderId,
+        'theme': {'color': '#6F2438'},
+      });
+      // Keep the payment action locked until Razorpay returns a success or failure callback.
     } catch (e) {
-      if (mounted) setState(() => _status = 'Payment request: $e');
-    } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) setState(() { _busy = false; _status = 'Razorpay: $e'; });
     }
   }
+
+  Future<void> _startPayment() => _startRazorpayPayment();
 
   Future<void> _loadPendingUploads() async {
     try {
@@ -399,10 +404,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       setState(() => _status = 'This wedding has reached its 10-video limit. Create a new account for another wedding.');
       return;
     }
-    setState(() { _busy = true; _status = null; _uploadProgress = 0; });
+    setState(() { _busy = true; _status = null; });
     try {
       if (_order == null) {
-        final prepared = await supabase.functions.invoke('manual-payments', body: {'action': 'prepare_upload'});
+        final prepared = await supabase.functions.invoke('razorpay-payments', body: {'action': 'prepare_upload'});
         final preparedData = _map(prepared.data);
         if (prepared.status != 200 || preparedData['ok'] != true) {
           throw Exception(preparedData['note']?.toString() ?? preparedData['error']?.toString() ?? 'Could not prepare your upload.');
@@ -428,24 +433,35 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   Future<void> _resumePendingUploads() async {
-    if (_order == null) {
-      await _loadOrder();
-    }
-    final orderId = _order?['id']?.toString();
-    if (orderId == null) {
-      setState(() => _status = 'Please refresh your wedding account before resuming.');
-      return;
-    }
-    final items = _pendingUploads.where((item) => item.orderId == orderId).toList();
-    if (items.isEmpty) {
-      setState(() => _status = 'No saved uploads for this wedding account.');
-      return;
-    }
+    if (_busy || _uploading) return;
     setState(() { _busy = true; _status = null; });
     try {
+      if (_order == null) await _loadOrder();
+      final orderId = _order?['id']?.toString();
+      if (orderId == null) {
+        throw Exception('Please refresh your wedding account before resuming.');
+      }
+
+      // Reload the native persistent queue at the moment Resume is tapped.
+      // This avoids relying on a stale in-memory list after pause/app restart.
+      final savedItems = await PersistentVideo.pending();
+      if (mounted) setState(() => _pendingUploads = savedItems);
+      final items = savedItems.where((item) => item.orderId == orderId).toList();
+      if (items.isEmpty) {
+        throw Exception('No saved video was found on this phone. Please choose the same video again.');
+      }
+
+      if (mounted) setState(() {
+        _uploadPaused = false;
+        _pauseRequested = false;
+        _busy = false;
+      });
       await _uploadPendingVideos(items);
     } catch (e) {
-      if (mounted) setState(() => _status = 'Resume upload: $e');
+      if (mounted) setState(() {
+        _status = 'Resume upload: $e';
+        _uploadPaused = true;
+      });
     } finally {
       if (mounted) setState(() { _busy = false; _uploading = false; });
     }
@@ -461,14 +477,21 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       setState(() => _status = 'These videos are already uploaded.');
       return;
     }
-    setState(() { _uploading = true; _busy = false; _pauseRequested = false; });
+    setState(() { _uploading = true; _uploadPaused = false; _busy = false; _pauseRequested = false; });
     var completed = 0;
     for (final item in pending) {
       if (!mounted) return;
       setState(() {
         _currentUploadName = item.name;
+        _currentUploadSizeBytes = item.size;
+        _lastFileProgress = 0;
+        _smoothedUploadBytesPerSecond = 0;
+        _hasProgressBaseline = false;
+        _estimatedUploadRemaining = null;
+        _uploadProgressInterval
+          ..reset()
+          ..start();
         _status = 'Uploading video ${completed + 1} of ${pending.length}: ${item.name}';
-        _uploadProgress = completed / pending.length;
       });
       try {
         await _uploadService.upload(
@@ -476,15 +499,46 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           file: item.toPlatformFile(),
           streamFromOffset: item.streamFrom,
           shouldPause: () => _pauseRequested,
+          onAbortHandler: (abort) => _abortActiveUploadRequest = abort,
           onProgress: (value) {
-            if (mounted) setState(() => _uploadProgress = (completed + value) / pending.length);
+            if (!mounted) return;
+            final nowElapsed = _uploadProgressInterval.elapsed;
+            if (!_hasProgressBaseline) {
+              _hasProgressBaseline = true;
+              _lastFileProgress = value;
+              _uploadProgressInterval
+                ..reset()
+                ..start();
+            } else {
+              final deltaProgress = (value - _lastFileProgress).clamp(0.0, 1.0);
+              final elapsedSeconds = nowElapsed.inMilliseconds / 1000;
+              if (deltaProgress > 0 && elapsedSeconds > 0) {
+                final instantSpeed = deltaProgress * _currentUploadSizeBytes / elapsedSeconds;
+                _smoothedUploadBytesPerSecond = _smoothedUploadBytesPerSecond == 0
+                    ? instantSpeed
+                    : (_smoothedUploadBytesPerSecond * 0.7) + (instantSpeed * 0.3);
+                final remainingBytes = ((1 - value).clamp(0.0, 1.0) * _currentUploadSizeBytes).round();
+                _estimatedUploadRemaining = Duration(
+                  seconds: (remainingBytes / _smoothedUploadBytesPerSecond).ceil(),
+                );
+                _uploadProgressInterval
+                  ..reset()
+                  ..start();
+              }
+              _lastFileProgress = value;
+            }
+            setState(() {
+              if (value >= 1) _estimatedUploadRemaining = Duration.zero;
+            });
           },
         );
       } on UploadPausedException {
         if (mounted) setState(() {
-          _status = 'Upload paused safely. Tap Resume Upload to continue from the saved Google Drive checkpoint.';
+          _status = 'Upload paused safely at the last confirmed Google Drive checkpoint. Tap Resume Upload to continue from that exact byte.';
           _uploading = false;
-          _currentUploadName = null;
+          _uploadPaused = true;
+          _pauseRequested = false;
+          _estimatedUploadRemaining = null;
         });
         return;
       }
@@ -493,7 +547,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       if (mounted) {
         setState(() {
           _pendingUploads.removeWhere((p) => p.uri == item.uri);
-          _uploadProgress = completed / pending.length;
         });
       }
       await _loadOrder();
@@ -504,8 +557,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       _sharePin = null;
       _status = '${completed} video(s) uploaded successfully. You can share all videos using one private link.';
       _uploading = false;
+      _uploadPaused = false;
+      _pauseRequested = false;
       _currentUploadName = null;
-      _uploadProgress = 1;
+      _estimatedUploadRemaining = Duration.zero;
     });
     await _loadOrder();
   }
@@ -537,6 +592,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   Future<void> _makeShareLink() async {
     if (_order == null || !_videos.any((v) => v['upload_status'] == 'uploaded' && v['deleted_at'] == null)) return;
+    if (_order?['payment_status'] == 'pending_approval') {
+      setState(() => _status = 'Your payment status is still being reconciled. Refresh shortly; do not pay again.');
+      return;
+    }
     if (_order?['payment_status'] != 'paid') {
       await _startPayment();
       return;
@@ -724,6 +783,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home_rounded), label: 'Home'),
           NavigationDestination(icon: Icon(Icons.video_library_outlined), selectedIcon: Icon(Icons.video_library_rounded), label: 'Videos'),
           NavigationDestination(icon: Icon(Icons.person_outline_rounded), selectedIcon: Icon(Icons.person_rounded), label: 'Account'),
+          NavigationDestination(icon: Icon(Icons.movie_creation_outlined), selectedIcon: Icon(Icons.movie_creation), label: 'Studio'),
         ],
       ),
       body: SafeArea(
@@ -757,14 +817,14 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   const Text('Your Wedding', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
                   const SizedBox(height: 6),
-                  const Text('₹290  •  One-Wedding Plan'),
+                  const Text('₹299  •  One-Wedding Plan'),
                   const Text('Upload up to 10 wedding videos, each up to 40 GB.'),
                   const Text('Maximum video size: 40 GB (decimal).'),
                   const SizedBox(height: 12),
                   if (paid)
                     const Row(children: [Icon(Icons.verified, color: Colors.green), SizedBox(width: 8), Text('Payment verified by server')])
                   else
-                    const Text('Upload your wedding video first. Pay ₹290 only when you are ready to share it.\nRecovery email is optional.'),
+                    const Text('Upload your wedding video first. Pay ₹299 only when you are ready to share it.\nRecovery email is optional.'),
                   if (_order != null) ...[
                     const SizedBox(height: 8),
                     Text('Order status: ${_order!['payment_status'] ?? 'pending'}'),
@@ -818,7 +878,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     )).toList(),
                   if (videoDeleted)
                     const Text('Some or all Google Drive copies were deleted. The phone originals remain untouched.'),
-                  if (_pendingUploads.any((p) => p.orderId == (_order?['id']?.toString() ?? '')))
+                  if (!_uploadPaused && _pendingUploads.any((p) => p.orderId == (_order?['id']?.toString() ?? '')))
                     Padding(
                       padding: const EdgeInsets.only(bottom: 10),
                       child: SizedBox(
@@ -839,21 +899,104 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     )
                   else
                     const Text('This wedding has reached its 10-video limit or is locked.'),
-                  if (_uploading) ...[
+                  if (_uploading || _uploadPaused) ...[
                     const SizedBox(height: 14),
-                    Row(children: [
-                      const Expanded(child: Text('Uploading to your Google Drive…', style: TextStyle(fontWeight: FontWeight.w700))),
-                      TextButton.icon(
-                        onPressed: () => setState(() => _pauseRequested = true),
-                        icon: const Icon(Icons.pause_circle_outline),
-                        label: const Text('Pause'),
+                    Container(
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(
+                        gradient: const LinearGradient(
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                          colors: [Color(0xFFFFF8F3), Color(0xFFF4EAE6)],
+                        ),
+                        borderRadius: BorderRadius.circular(18),
+                        border: Border.all(color: const Color(0xFFE5C9B6)),
                       ),
-                    ]),
-                    if (_currentUploadName != null) Text(_currentUploadName!, maxLines: 1, overflow: TextOverflow.ellipsis),
-                    const SizedBox(height: 8),
-                    LinearProgressIndicator(value: _uploadProgress),
-                    const SizedBox(height: 6),
-                    Text('${(_uploadProgress * 100).toStringAsFixed(1)}% uploaded · resumable 8 MB chunks'),
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Row(children: [
+                          const Icon(Icons.favorite_rounded, color: burgundy, size: 22),
+                          const SizedBox(width: 8),
+                          Expanded(child: Text(
+                            _uploadPaused ? 'Your wedding memories are paused' : 'Sending your wedding memories',
+                            style: const TextStyle(color: burgundy, fontWeight: FontWeight.w800, fontSize: 15),
+                          )),
+                          FilledButton.icon(
+                            onPressed: _uploadPaused
+                                ? _resumePendingUploads
+                                : _pauseRequested
+                                    ? null
+                                    : () => setState(() {
+                                          _pauseRequested = true;
+                                          _status = 'Stopping upload request… checking the last bytes confirmed by Google Drive.';
+                                          _abortActiveUploadRequest?.call();
+                                        }),
+                            icon: Icon(
+                              _uploadPaused
+                                  ? Icons.play_circle_fill
+                                  : _pauseRequested
+                                      ? Icons.hourglass_top_rounded
+                                      : Icons.pause_circle_filled,
+                              size: 25,
+                            ),
+                            label: Text(
+                              _uploadPaused
+                                  ? 'RESUME'
+                                  : _pauseRequested
+                                      ? 'Pausing…'
+                                      : 'PAUSE',
+                              style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
+                            ),
+                            style: FilledButton.styleFrom(
+                              backgroundColor: burgundy,
+                              foregroundColor: Colors.white,
+                              minimumSize: const Size(112, 46),
+                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
+                            ),
+                          ),
+                        ]),
+                        if (_currentUploadName != null) ...[
+                          const SizedBox(height: 14),
+                          Text(_currentUploadName!, maxLines: 1, overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontWeight: FontWeight.w700, color: Color(0xFF49343A))),
+                          const SizedBox(height: 8),
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(20),
+                            child: LinearProgressIndicator(
+                              value: _lastFileProgress,
+                              minHeight: 11,
+                              backgroundColor: const Color(0xFFE8D8D0),
+                              valueColor: const AlwaysStoppedAnimation<Color>(burgundy),
+                            ),
+                          ),
+                          const SizedBox(height: 7),
+                          Row(children: [
+                            Expanded(child: Text(
+                              '${(_lastFileProgress * 100).toStringAsFixed(1)}% of this video uploaded',
+                              style: const TextStyle(color: burgundy, fontWeight: FontWeight.w800, fontSize: 13),
+                            )),
+                            Text(
+                              '${_formatUploadBytes((_lastFileProgress * _currentUploadSizeBytes).round())} / ${_formatUploadBytes(_currentUploadSizeBytes)}',
+                              style: const TextStyle(color: Color(0xFF66575B), fontSize: 11, fontWeight: FontWeight.w600),
+                            ),
+                          ]),
+                          const SizedBox(height: 5),
+                          Text(
+                            _estimatedUploadRemaining == null
+                                ? 'Calculating remaining time…'
+                                : _estimatedUploadRemaining == Duration.zero
+                                    ? 'This video upload is finishing…'
+                                    : 'Estimated time left: ${_formatUploadDuration(_estimatedUploadRemaining!)}',
+                            style: const TextStyle(fontSize: 12, color: Color(0xFF66575B), fontWeight: FontWeight.w600),
+                          ),
+                          if (_smoothedUploadBytesPerSecond > 0)
+                            Text(
+                              '${_formatUploadBytes(_smoothedUploadBytesPerSecond.round())}/sec · progress updates as Google Drive confirms each chunk',
+                              style: const TextStyle(fontSize: 11, color: Color(0xFF66575B)),
+                            ),
+                        ],
+                      ]),
+                    ),
                   ],
                   if (!paid) const Text('Payment is needed only when you share your uploaded video.', style: TextStyle(color: Colors.black54)),
                   if (_driveEmail == null) const Text('Connect Google Drive before uploading.', style: TextStyle(color: Colors.black54)),
@@ -867,7 +1010,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     const Text('A private link, ready to send.', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
                     const SizedBox(height: 8),
-                    const Text("Pay ₹290 to unlock private sharing. After the receiver's full video transfer is verified by our server, the Google Drive copy will be automatically deleted if you confirm below. Your phone original is never deleted."),
+                    const Text("Pay ₹299 to unlock private sharing. After the receiver's full video transfer is verified by our server, the Google Drive copy will be automatically deleted if you confirm below. Your phone original is never deleted."),
                     const SizedBox(height: 12),
                     CheckboxListTile(
                       contentPadding: EdgeInsets.zero,
@@ -877,23 +1020,21 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                       title: const Text('I agree: automatically delete each Google Drive video after its full receiver download is verified.'),
                       subtitle: const Text('Only the Google Drive copy is deleted. The original on your phone is not touched. If the download is interrupted or cannot be verified, the Drive copy is kept.'),
                     ),
-                    if (!paid && _manualPaymentStatus == 'pending')
-                      const ListTile(
-                        contentPadding: EdgeInsets.zero,
-                        leading: Icon(Icons.hourglass_top_rounded, color: Colors.orange),
-                        title: Text('UPI payment submitted'),
-                        subtitle: Text('Waiting for manual verification. Refresh this screen for status updates.'),
-                      )
-                    else if (!paid)
-                      FilledButton.icon(
-                        onPressed: _busy || _uploading || !_autoDeleteConsent ? null : _startPayment,
-                        icon: const Icon(Icons.qr_code_2_rounded),
-                        label: const Text('Pay ₹290 by QR / UPI'),
-                        style: FilledButton.styleFrom(backgroundColor: burgundy),
-                      )
+                    if (!paid) ...[
+                      SizedBox(
+                        width: double.infinity,
+                        child: FilledButton.icon(
+                          onPressed: _busy || _uploading ? null : _startRazorpayPayment,
+                          icon: const Icon(Icons.payment_rounded),
+                          label: const Text('Pay ₹299 with Razorpay'),
+                          style: FilledButton.styleFrom(backgroundColor: burgundy),
+                        ),
+                      ),
+
+                    ]
                     else
                       OutlinedButton.icon(
-                        onPressed: _busy || _uploading || !_autoDeleteConsent ? null : _makeShareLink,
+                        onPressed: _busy || _uploading ? null : _makeShareLink,
                         icon: const Icon(Icons.link),
                         label: const Text('Create / refresh private link'),
                       ),
@@ -901,7 +1042,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     SizedBox(
                       width: double.infinity,
                       child: FilledButton.icon(
-                        onPressed: _busy || _uploading || !_autoDeleteConsent ? null : _createAndShareGuestLink,
+                        onPressed: _busy || _uploading ? null : _createAndShareGuestLink,
                         icon: const Icon(Icons.share_rounded),
                         label: const Text('Share link on WhatsApp / other apps'),
                         style: FilledButton.styleFrom(backgroundColor: burgundy),
@@ -977,9 +1118,20 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 ),
               ],
               ],
+              if (_selectedTab == 3) ...[
+                const SizedBox(height: 8),
+                const WeddingStudioHub(),
+                const SizedBox(height: 20),
+              ],
               if (_selectedTab == 2) ...[
               const SizedBox(height: 12),
               AccountAccessCard(onLinked: _refresh),
+              const SizedBox(height: 10),
+              OutlinedButton.icon(
+                onPressed: _busy || _uploading ? null : _switchAccount,
+                icon: const Icon(Icons.switch_account),
+                label: const Text('Switch customer / photographer account'),
+              ),
               if (_order?['upload_locked'] == true) ...[
                 const SizedBox(height: 12),
                 Card(

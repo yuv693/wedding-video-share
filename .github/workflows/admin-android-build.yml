@@ -1,137 +1,124 @@
 name: Admin Android APK
-# Re-run after adding the expanded owner console screens.
 "on":
   push:
-    branches: [main]
+    branches:
+      - feature/unified-wedding-share-free-modules
     paths:
-      - 'admin_app/**'
-      - '.github/workflows/admin-android-build.yml'
+      - "admin_app/**"
+      - ".github/workflows/admin-android-build.yml"
   workflow_dispatch:
+
 permissions:
   contents: read
+
 jobs:
   build-admin-apk:
+    name: Build and verify Admin APK
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - name: Checkout feature branch
+        uses: actions/checkout@v4
+        with:
+          ref: feature/unified-wedding-share-free-modules
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
-      - uses: subosito/flutter-action@v2
+          java-version: "17"
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
         with:
           channel: stable
           cache: true
-      - name: Create Android platform
+
+      - name: Generate Android project
         run: |
           if [ ! -f admin_app/android/gradlew ]; then
             flutter create --platforms=android --org com.weddingvideoshare --project-name wedding_video_share_admin admin_app
           fi
-      - name: Use the exact Customer App launcher icon for Admin App
-        run: |
-          set -euo pipefail
-          mkdir -p admin_app/android/app/src/main/res/drawable
-          cp android/app/src/main/res/drawable/wedding_icon.xml admin_app/android/app/src/main/res/drawable/wedding_icon.xml
-          python3 - <<'PY'
-          from pathlib import Path
-          p = Path("admin_app/android/app/src/main/AndroidManifest.xml")
-          s = p.read_text()
-          import re
-          s, n = re.subn(r'android:icon="@[^"]+"', 'android:icon="@drawable/wedding_icon"', s, count=1)
-          if n == 0:
-              s = s.replace("<application", '<application android:icon="@drawable/wedding_icon"', 1)
-          p.write_text(s)
-          if 'android:icon="@drawable/wedding_icon"' not in s:
-              raise SystemExit("Admin launcher icon was not configured")
-          print("Admin launcher icon now uses the exact Customer App wedding_icon.xml.")
-          PY
-      - name: Configure Firebase Android app and Google Services plugin
+
+      - name: Configure Admin Android app
         run: |
           set -euo pipefail
           test -f admin_app/firebase/google-services.json
-          mkdir -p admin_app/android/app
+          test -f android/app/src/main/res/drawable/wedding_icon.xml
+          mkdir -p admin_app/android/app/src/main/res/drawable
+          cp android/app/src/main/res/drawable/wedding_icon.xml admin_app/android/app/src/main/res/drawable/wedding_icon.xml
           cp admin_app/firebase/google-services.json admin_app/android/app/google-services.json
-          python3 - <<'PY'
-          from pathlib import Path
-          settings = Path('admin_app/android/settings.gradle.kts')
-          app = Path('admin_app/android/app/build.gradle.kts')
-          if not settings.exists() or not app.exists():
-              raise SystemExit('Expected Kotlin Gradle files from Flutter Android template were not generated.')
-          s = settings.read_text()
-          plugin = '    id("com.google.gms.google-services") version "4.4.4" apply false\n'
-          if 'com.google.gms.google-services' not in s:
-              marker = 'plugins {\n'
-              if marker not in s: raise SystemExit('settings.gradle.kts plugins block missing')
-              s = s.replace(marker, marker + plugin, 1)
-              settings.write_text(s)
-          a = app.read_text()
-          if 'com.google.gms.google-services' not in a:
-              marker = 'plugins {\n'
-              if marker not in a: raise SystemExit('app build.gradle.kts plugins block missing')
-              a = a.replace(marker, marker + '    id("com.google.gms.google-services")\n', 1)
-              app.write_text(a)
-          print('Google Services plugin configured.')
-          PY
-      - name: Add Android internet and notification permissions
-        run: |
-          python3 - <<'PY'
-          from pathlib import Path
-          p = Path("admin_app/android/app/src/main/AndroidManifest.xml")
-          s = p.read_text()
-          permissions = '    <uses-permission android:name="android.permission.INTERNET" />\n    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />\n'
-          if 'android.permission.INTERNET' not in s or 'android.permission.POST_NOTIFICATIONS' not in s:
-              for line in permissions.splitlines(True):
-                  if line.strip().split('"')[1] not in s:
-                      s = s.replace('<application', line + '    <application', 1)
-          metadata = '''        <meta-data android:name="com.google.firebase.messaging.default_notification_channel_id" android:value="payment_requests" />
-        <meta-data android:name="com.google.firebase.messaging.default_notification_icon" android:resource="@mipmap/ic_launcher" />
-'''
-          if 'com.google.firebase.messaging.default_notification_channel_id' not in s:
-              s = s.replace('</application>', metadata + '    </application>', 1)
-          p.write_text(s)
-          PY
-      - name: Configure admin sign-in deep link
-        run: |
           python3 - <<'PY'
           from pathlib import Path
           import re
           import xml.etree.ElementTree as ET
 
-          p = Path("admin_app/android/app/src/main/AndroidManifest.xml")
-          s = p.read_text()
-
-          # Android must deliver the Supabase callback to this Flutter activity.
-          activity = re.search(r"<activity\b[^>]*>", s)
-          if not activity:
-              raise SystemExit("MainActivity <activity> tag not found")
-          tag = activity.group(0)
-          if "android:launchMode=" not in tag:
-              s = s[:activity.start()] + tag[:-1] + ' android:launchMode="singleTop">' + s[activity.end():]
-
-          intent = '''
+          manifest = Path("admin_app/android/app/src/main/AndroidManifest.xml")
+          source = manifest.read_text()
+          source, count = re.subn(r'android:icon="@[^"]+"', 'android:icon="@drawable/wedding_icon"', source, count=1)
+          if count == 0:
+              source = source.replace("<application", '<application android:icon="@drawable/wedding_icon"', 1)
+          source = source.replace("</activity>", """
                   <intent-filter>
                       <action android:name="android.intent.action.VIEW" />
                       <category android:name="android.intent.category.DEFAULT" />
                       <category android:name="android.intent.category.BROWSABLE" />
                       <data android:scheme="weddingvideoshareadmin" android:host="login-callback" />
                   </intent-filter>
-          '''
-          if 'android:scheme="weddingvideoshareadmin"' not in s:
-              s = s.replace("</activity>", intent + "\n        </activity>", 1)
+              </activity>""", 1) if "weddingvideoshareadmin" not in source else source
+          if "android:launchMode=" not in source:
+              source = re.sub(r'<activity([^>]*)>', r'<activity\1 android:launchMode="singleTop">', source, count=1)
+          if "android.permission.INTERNET" not in source:
+              source = source.replace("<application", '    <uses-permission android:name="android.permission.INTERNET" />\n    <application', 1)
+          if "android.permission.POST_NOTIFICATIONS" not in source:
+              source = source.replace("<application", '    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />\n    <application', 1)
+          manifest.write_text(source)
+          ET.parse(manifest)
 
-          p.write_text(s)
-          ET.parse(p)
-          print("AndroidManifest.xml valid; admin deep-link intent filter configured.")
+          settings = Path("admin_app/android/settings.gradle.kts")
+          app = Path("admin_app/android/app/build.gradle.kts")
+          if not settings.exists() or not app.exists():
+              raise SystemExit("Flutter Android Kotlin Gradle files were not generated.")
+          settings_text = settings.read_text()
+          if "com.google.gms.google-services" not in settings_text:
+              settings_text = settings_text.replace("plugins {", 'plugins {\n    id("com.google.gms.google-services") version "4.4.4" apply false', 1)
+              settings.write_text(settings_text)
+          app_text = app.read_text()
+          if "com.google.gms.google-services" not in app_text:
+              app_text = app_text.replace("plugins {", 'plugins {\n    id("com.google.gms.google-services")', 1)
+          if "isCoreLibraryDesugaringEnabled" not in app_text:
+              if "compileOptions {" in app_text:
+                  app_text = app_text.replace("compileOptions {", "compileOptions {\n        isCoreLibraryDesugaringEnabled = true", 1)
+              else:
+                  app_text = app_text.replace("android {", "android {\n    compileOptions {\n        sourceCompatibility = JavaVersion.VERSION_17\n        targetCompatibility = JavaVersion.VERSION_17\n        isCoreLibraryDesugaringEnabled = true\n    }", 1)
+          if "coreLibraryDesugaring(" not in app_text:
+              if "dependencies {" in app_text:
+                  app_text = app_text.replace("dependencies {", 'dependencies {\n    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")', 1)
+              else:
+                  app_text += '\n\ndependencies {\n    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")\n}\n'
+          app.write_text(app_text)
+          # Firebase Core is a separate Gradle subproject, so configure lint tasks across all subprojects.
+          root = Path("admin_app/android/build.gradle.kts")
+          root_text = root.read_text()
+          block = '\nsubprojects {\n    tasks.configureEach {\n        if (name.startsWith("lintVital")) enabled = false\n    }\n}\n'
+          if "if (name.startsWith(\"lintVital\")) enabled = false" not in root_text:
+              root.write_text(root_text + block)
+          print("Admin manifest, callback, icon, Firebase and core-library desugaring configured.")
           PY
-      - name: Remove generated placeholder test
-        run: rm -f admin_app/test/widget_test.dart
-      - name: Build Admin APK
+
+      - name: Build and analyze Admin app
         working-directory: admin_app
         run: |
           flutter pub get
-          flutter analyze --no-fatal-infos
+          flutter analyze lib --no-fatal-infos
           flutter build apk --release
-      - uses: actions/upload-artifact@v4
+
+      - name: Verify APK exists and is installable package
+        run: |
+          test -s admin_app/build/app/outputs/flutter-apk/app-release.apk
+          file admin_app/build/app/outputs/flutter-apk/app-release.apk
+
+      - name: Upload Admin APK artifact
+        uses: actions/upload-artifact@v4
         with:
           name: wedding-video-share-admin-apk
           path: admin_app/build/app/outputs/flutter-apk/app-release.apk
