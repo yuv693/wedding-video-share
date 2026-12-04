@@ -25,7 +25,7 @@ function page(token, error = "", videos = null, pin = "") {
   let content = "";
   if (videos) {
     content = '<p>Your private wedding videos are ready. Download them one by one.</p><div class="videos">' +
-      videos.map((v,i) => '<div class="video"><b>'+(i+1)+'. '+esc(v.filename)+'</b><p class="size">'+bytes(v.expectedBytes)+'</p><form method="POST" action="/?token='+safeToken+'"><input type="hidden" name="pin" value="'+esc(pin)+'"><input type="hidden" name="videoId" value="'+esc(v.id)+'"><button class="btn" type="submit">Download this video</button></form></div>').join("") +
+      videos.map((v,i) => { const playable=/\\.(mp4|m4v|mov|webm|ogv)$/i.test(String(v.filename||"")); return '<div class="video"><b>'+(i+1)+'. '+esc(v.filename)+'</b><p class="size">'+bytes(v.expectedBytes)+'</p><form method="POST" action="/?token='+safeToken+'"><input type="hidden" name="pin" value="'+esc(pin)+'"><input type="hidden" name="videoId" value="'+esc(v.id)+'"><button class="btn" type="submit">Download this video</button>'+(playable?'<button class="btn play" name="play" value="1" type="submit" formtarget="_blank" style="margin-top:8px;background:#315b48">▶ Play video</button>':'')+'</form></div>'; }).join("") +
       '</div><p class="small">If a transfer is interrupted, return to the link and enter the same password again.</p>';
   } else {
     content = '<p>Enter the 6-digit download password shared with you by the sender.</p><form method="POST" action="/?token='+safeToken+'"><input class="pin" name="pin" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" minlength="6" placeholder="••••••" autocomplete="one-time-code" required><button class="btn" type="submit">Verify & View Videos</button></form>';
@@ -39,8 +39,8 @@ export default {
   if (!/^[a-f0-9]{64}$/.test(token)) return new Response("Invalid or expired share link.", {status:404});
   if (request.method === "GET") return new Response(page(token), {headers:{"content-type":"text/html; charset=utf-8","cache-control":"no-store","x-content-type-options":"nosniff"}});
   if (request.method !== "POST") return new Response("Method not allowed.",{status:405});
-  let pin = "", videoId = "";
-  try { const form = await request.formData(); pin = String(form.get("pin") || ""); videoId = String(form.get("videoId") || ""); } catch (_) {}
+  let pin = "", videoId = "", play = false;
+  try { const form = await request.formData(); pin = String(form.get("pin") || ""); videoId = String(form.get("videoId") || ""); play = String(form.get("play") || "") === "1"; } catch (_) {}
   if (!/^\d{6}$/.test(pin)) return new Response(page(token,"Please enter the 6-digit password."),{status:400,headers:{"content-type":"text/html; charset=utf-8","cache-control":"no-store"}});
   if (!videoId) {
     try {
