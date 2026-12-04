@@ -9,7 +9,7 @@ import 'package:http/http.dart' as http;
 import 'backend.dart';
 
 const int maxVideoBytes = 40000000000;
-const int uploadChunkBytes = 8 * 1024 * 1024;
+const int uploadChunkBytes = 16 * 1024 * 1024;
 const int _driveGranularity = 256 * 1024;
 
 Map<String, dynamic> _asMap(dynamic value) {
