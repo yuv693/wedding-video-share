@@ -831,13 +831,20 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     const SizedBox(height: 14),
                     Row(children: [
                       const Expanded(child: Text('Uploading to your Google Drive…', style: TextStyle(fontWeight: FontWeight.w700))),
-                      TextButton.icon(
+                      FilledButton.icon(
                         onPressed: _pauseRequested ? null : () => setState(() {
                           _pauseRequested = true;
-                          _status = 'Pause requested. The current upload chunk will finish safely, then upload will pause.';
+                          _status = 'Pause requested. Upload will stop safely after the current chunk.';
                         }),
-                        icon: const Icon(Icons.pause_circle_outline),
-                        label: Text(_pauseRequested ? 'Pausing…' : 'Pause after this chunk'),
+                        icon: Icon(_pauseRequested ? Icons.hourglass_top_rounded : Icons.pause_circle_filled, size: 28),
+                        label: Text(_pauseRequested ? 'Pausing…' : 'PAUSE UPLOAD', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+                        style: FilledButton.styleFrom(
+                          backgroundColor: const Color(0xFF6F2438),
+                          foregroundColor: Colors.white,
+                          minimumSize: const Size(150, 52),
+                          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                        ),
                       ),
                     ]),
                     if (_currentUploadName != null) Text(_currentUploadName!, maxLines: 1, overflow: TextOverflow.ellipsis),
