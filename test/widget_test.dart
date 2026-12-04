@@ -4,9 +4,9 @@ import 'package:wedding_video_share/screens/welcome_screen.dart';
 import 'package:wedding_video_share/services/video_upload_service.dart';
 
 void main() {
-  test('video upload limit remains 40 GB with 8 MB resumable chunks', () {
+  test('video upload limit remains 40 GB with 16 MB initial resumable chunks', () {
     expect(maxVideoBytes, 40000000000);
-    expect(uploadChunkBytes, 8 * 1024 * 1024);
+    expect(uploadChunkBytes, 16 * 1024 * 1024);
   });
 
   testWidgets('welcome screen matches approved Canva WVS mockup and actions', (tester) async {
