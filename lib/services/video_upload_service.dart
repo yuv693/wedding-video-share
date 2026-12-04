@@ -10,7 +10,19 @@ import 'backend.dart';
 
 const int maxVideoBytes = 40000000000;
 const int uploadChunkBytes = 16 * 1024 * 1024;
+const int _minUploadChunkBytes = 4 * 1024 * 1024;
+const int _maxUploadChunkBytes = 16 * 1024 * 1024;
 const int _driveGranularity = 256 * 1024;
+
+// Aim for roughly four seconds per chunk. Keep chunks within a mobile-safe
+// 4–16 MiB range and align them to Drive's required 256 KiB granularity.
+int _nextAdaptiveChunkSize(int bytes, Duration elapsed) {
+  final milliseconds = max(1, elapsed.inMilliseconds);
+  final bytesPerSecond = bytes * 1000 / milliseconds;
+  final target = (bytesPerSecond * 4).round();
+  final aligned = (target ~/ _driveGranularity) * _driveGranularity;
+  return aligned.clamp(_minUploadChunkBytes, _maxUploadChunkBytes);
+}
 
 Map<String, dynamic> _asMap(dynamic value) {
   if (value is Map<String, dynamic>) return value;
@@ -95,6 +107,8 @@ class VideoUploadService {
       var current = Uint8List(0);
       var currentOffset = 0;
       var retries = 0;
+      var targetChunkBytes = uploadChunkBytes;
+      final chunkStopwatch = Stopwatch();
 
       Future<void> fillBuffer(int wanted) async {
         while (buffered.length < wanted && !sourceEnded) {
@@ -124,7 +138,7 @@ class VideoUploadService {
             current = Uint8List(0);
             currentOffset = 0;
             final remaining = file.size - offset;
-            final requested = min(uploadChunkBytes, remaining);
+            final requested = min(targetChunkBytes, remaining);
             await fillBuffer(requested);
             if (buffered.isEmpty) {
               throw Exception('The selected video stream ended before the full file was read.');
@@ -136,6 +150,9 @@ class VideoUploadService {
             current = Uint8List.fromList(buffered.sublist(0, take));
             buffered.removeRange(0, take);
             currentOffset = 0;
+            chunkStopwatch
+              ..reset()
+              ..start();
           }
 
           final remainingChunk = current.length - currentOffset;
@@ -185,6 +202,13 @@ class VideoUploadService {
             retries = 0;
             offset = accepted;
             currentOffset += sent;
+            if (currentOffset >= current.length) {
+              chunkStopwatch.stop();
+              targetChunkBytes = _nextAdaptiveChunkSize(
+                current.length,
+                chunkStopwatch.elapsed,
+              );
+            }
             onProgress(min(0.999, offset / file.size));
             continue;
           }
