@@ -72,7 +72,7 @@ jobs:
               "theme_color": "#6F2438",
               "prefer_related_applications": False
           })
-          manifest_path.write_text(json.dumps(manifest, indent=2) + "\\n")
+          manifest_path.write_text(json.dumps(manifest, indent=2) + "\n")
 
           index_path = root / "index.html"
           html = index_path.read_text()
