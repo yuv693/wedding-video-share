@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
@@ -132,14 +133,119 @@ class _WeddingInvitationScreenState extends State<WeddingInvitationScreen>{
     const height = 1920.0;
     final recorder = ui.PictureRecorder();
     final canvas = Canvas(recorder, const Rect.fromLTWH(0, 0, width, height));
-    final backgroundPaint = Paint()..shader = ui.Gradient.linear(
-      const Offset(0, 0), const Offset(width, height),
-      [paper, Color.lerp(paper, accent, 0.12)!],
+    final community = (details['community'] ?? '').toString().toLowerCase();
+    final isMuslim = community == 'muslim' ||
+        (details['template_key'] ?? '').toString().startsWith('muslim');
+    final blue = const Color(0xFF8CA9C8);
+    final gold = const Color(0xFFC5A36B);
+    final ink = const Color(0xFF574A43);
+    final softBlue = const Color(0xFFE8EEF5);
+    final cream = const Color(0xFFFFFCF6);
+
+    // Soft sky and warm ivory paper create the layered invitation backdrop.
+    canvas.drawRect(
+      const Rect.fromLTWH(0, 0, width, height),
+      Paint()..shader = ui.Gradient.linear(
+        const Offset(0, 0), const Offset(width, height),
+        [softBlue, cream, Color.lerp(paper, blue, 0.10)!],
+        [0, 0.48, 1],
+      ),
     );
-    canvas.drawRect(const Rect.fromLTWH(0, 0, width, height), backgroundPaint);
-    final border = Paint()..color = accent.withOpacity(0.65)..style = PaintingStyle.stroke..strokeWidth = 5;
-    canvas.drawRRect(RRect.fromRectAndRadius(const Rect.fromLTWH(38, 38, width - 76, height - 76), const Radius.circular(42)), border);
-    canvas.drawRRect(RRect.fromRectAndRadius(const Rect.fromLTWH(58, 58, width - 116, height - 116), const Radius.circular(34)), border..strokeWidth = 2);
+
+    // Tall architectural arch, double gold moulding and inner paper panel.
+    final arch = Path()
+      ..moveTo(92, 1760)
+      ..lineTo(92, 650)
+      ..cubicTo(92, 310, 300, 120, 540, 120)
+      ..cubicTo(780, 120, 988, 310, 988, 650)
+      ..lineTo(988, 1760)
+      ..close();
+    canvas.drawPath(arch, Paint()..shader = ui.Gradient.linear(
+      const Offset(100, 250), const Offset(980, 1700),
+      [const Color(0xFFFDFBF5), const Color(0xFFF4EBDD), const Color(0xFFFFFDF8)],
+    ));
+    canvas.drawPath(arch, Paint()..color = gold.withOpacity(0.75)
+      ..style = PaintingStyle.stroke..strokeWidth = 8);
+    final innerArch = Path()
+      ..moveTo(132, 1720)..lineTo(132, 660)
+      ..cubicTo(132, 350, 310, 165, 540, 165)
+      ..cubicTo(770, 165, 948, 350, 948, 660)
+      ..lineTo(948, 1720)..close();
+    canvas.drawPath(innerArch, Paint()..color = const Color(0xFFFFFFFF).withOpacity(0.34));
+    canvas.drawPath(innerArch, Paint()..color = gold.withOpacity(0.38)
+      ..style = PaintingStyle.stroke..strokeWidth = 3);
+
+    // Draped blue fabric at the top corners, inspired by the supplied example.
+    final drapePaint = Paint()..color = blue.withOpacity(0.42);
+    final leftDrape = Path()
+      ..moveTo(75, 90)..cubicTo(250, 50, 330, 230, 440, 300)
+      ..cubicTo(310, 270, 220, 190, 75, 220)..close();
+    final rightDrape = Path()
+      ..moveTo(1005, 90)..cubicTo(830, 50, 750, 230, 640, 300)
+      ..cubicTo(770, 270, 860, 190, 1005, 220)..close();
+    canvas.drawPath(leftDrape, drapePaint);
+    canvas.drawPath(rightDrape, drapePaint);
+    final ribbon = Paint()..color = const Color(0xFF7898BC).withOpacity(0.72);
+    canvas.drawOval(const Rect.fromLTWH(105, 125, 115, 66), ribbon);
+    canvas.drawOval(const Rect.fromLTWH(860, 125, 115, 66), ribbon);
+    canvas.drawPath(Path()..moveTo(140, 165)..lineTo(90, 275)..lineTo(205, 220)..close(), ribbon);
+    canvas.drawPath(Path()..moveTo(940, 165)..lineTo(990, 275)..lineTo(875, 220)..close(), ribbon);
+
+    // Delicate leaves and flower clusters along the arch, built from vector shapes.
+    void leaf(Offset center, double rotation, Color color) {
+      canvas.save();
+      canvas.translate(center.dx, center.dy);
+      canvas.rotate(rotation);
+      canvas.drawOval(const Rect.fromLTWH(-12, -34, 24, 68),
+          Paint()..color = color.withOpacity(0.82));
+      canvas.restore();
+    }
+    void flower(Offset center, double radius) {
+      final petals = [blue, const Color(0xFFD7E0EC), const Color(0xFFE8D9C7)];
+      for (var i = 0; i < 8; i++) {
+        final angle = i * 3.1415926535 / 4;
+        final p = Offset(center.dx + radius * 0.58 * _cos(angle),
+            center.dy + radius * 0.58 * _sin(angle));
+        canvas.drawCircle(p, radius * 0.38,
+            Paint()..color = petals[i % petals.length].withOpacity(0.92));
+      }
+      canvas.drawCircle(center, radius * 0.23, Paint()..color = gold);
+    }
+    void cluster(Offset origin, double scale) {
+      for (var i = 0; i < 7; i++) {
+        leaf(Offset(origin.dx + (i - 3) * 24 * scale,
+            origin.dy + ((i % 2 == 0) ? -22 : 22) * scale),
+            (i - 3) * 0.24, const Color(0xFF8C9D83));
+      }
+      flower(origin, 48 * scale);
+      flower(Offset(origin.dx + 56 * scale, origin.dy + 34 * scale), 32 * scale);
+      flower(Offset(origin.dx - 48 * scale, origin.dy + 45 * scale), 28 * scale);
+    }
+    cluster(const Offset(170, 250), 1.15);
+    cluster(const Offset(910, 255), 1.15);
+    cluster(const Offset(150, 1500), 1.35);
+    cluster(const Offset(930, 1510), 1.35);
+    cluster(const Offset(265, 1740), 0.72);
+    cluster(const Offset(815, 1740), 0.72);
+
+    // Hanging lantern on the upper left side.
+    final lantern = Paint()..color = gold.withOpacity(0.9);
+    canvas.drawLine(const Offset(190, 235), const Offset(190, 410),
+        Paint()..color = gold..strokeWidth = 4);
+    canvas.drawRRect(RRect.fromRectAndRadius(
+      const Rect.fromLTWH(155, 405, 70, 118), const Radius.circular(18)), lantern);
+    canvas.drawRect(const Rect.fromLTWH(166, 425, 48, 78),
+        Paint()..color = const Color(0xFFFFF1D3).withOpacity(0.9));
+    canvas.drawLine(const Offset(190, 523), const Offset(190, 550),
+        Paint()..color = gold..strokeWidth = 4);
+
+    // Fine sparkles and small butterflies add a gentle celebratory finish.
+    final sparklePaint = Paint()..color = gold.withOpacity(0.55);
+    for (final p in const [Offset(300, 410), Offset(790, 420), Offset(245, 1160), Offset(850, 1210), Offset(540, 1510)]) {
+      canvas.drawLine(Offset(p.dx - 10, p.dy), Offset(p.dx + 10, p.dy), sparklePaint..strokeWidth = 3);
+      canvas.drawLine(Offset(p.dx, p.dy - 10), Offset(p.dx, p.dy + 10), sparklePaint..strokeWidth = 3);
+      canvas.drawCircle(p, 4, sparklePaint);
+    }
 
     final isRtl = (details['language'] ?? '').toString() == 'ur';
     void drawText(String value, double top, double maxWidth, TextStyle style, {int maxLines = 3}) {
@@ -164,57 +270,81 @@ class _WeddingInvitationScreenState extends State<WeddingInvitationScreen>{
     final hosts = (details['family_hosts'] ?? '').toString();
     final message = (details['custom_message'] ?? '').toString();
     final wording = (details['optional_religious_wording'] ?? '').toString();
-    final community = (details['community'] ?? '').toString();
+    final titleStyle = TextStyle(fontSize: 46, color: accent, fontWeight: FontWeight.w600, letterSpacing: 2);
+    final bodyStyle = TextStyle(fontSize: 43, color: ink, height: 1.45);
+    final scriptStyle = TextStyle(fontSize: 58, color: accent, fontWeight: FontWeight.w600);
 
-    drawText(community.isEmpty ? 'YOU ARE INVITED' : community.toUpperCase(), 170, 900,
-      TextStyle(fontSize: 32, letterSpacing: 8, color: accent, fontWeight: FontWeight.w600));
-    drawText(switch (slide) {
-      0 => title,
-      1 => 'THE CELEBRATION',
-      2 => 'SAVE THE DATE',
-      3 => 'THE VENUE',
-      4 => 'WITH LOVE',
-      _ => 'JOIN US',
-    }, 280, 900, TextStyle(fontSize: 54, color: accent, fontWeight: FontWeight.w700));
+    drawText(isMuslim ? 'بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ' : 'WITH JOY AND BLESSINGS',
+        380, 850, TextStyle(fontSize: isMuslim ? 44 : 30, color: accent, fontWeight: FontWeight.w600), maxLines: 2);
 
-    if (slide == 0 && couplePhoto != null) {
-      final target = Rect.fromLTWH(150, 470, 780, 720);
-      final imageRatio = couplePhoto.width / couplePhoto.height;
-      final targetRatio = target.width / target.height;
-      final crop = imageRatio > targetRatio
-          ? Rect.fromLTWH((couplePhoto.width - couplePhoto.height * targetRatio) / 2, 0, couplePhoto.height * targetRatio, couplePhoto.height.toDouble())
-          : Rect.fromLTWH(0, (couplePhoto.height - couplePhoto.width / targetRatio) / 2, couplePhoto.width.toDouble(), couplePhoto.width / targetRatio);
-      canvas.save();
-      canvas.clipRRect(RRect.fromRectAndRadius(target, const Radius.circular(38)));
-      canvas.drawImageRect(couplePhoto, crop, target, Paint()..filterQuality = FilterQuality.high);
-      canvas.restore();
-      drawText(couple.isEmpty ? title : couple, 1260, 900, TextStyle(fontSize: 62, color: accent, fontWeight: FontWeight.w700), maxLines: 2);
-      drawText(function, 1390, 850, TextStyle(fontSize: 38, color: const Color(0xFF55464A)));
-    } else {
-      drawText(couple, 540, 900, TextStyle(fontSize: 66, color: accent, fontWeight: FontWeight.w700), maxLines: 3);
-      drawText(switch (slide) {
-        1 => function,
-        2 => date,
-        3 => venue,
-        4 => hosts,
-        _ => 'We would be delighted by your presence',
-      }, 780, 850, TextStyle(fontSize: 54, color: const Color(0xFF55464A), height: 1.35), maxLines: 4);
-      drawText(switch (slide) {
-        1 => date,
-        2 => function,
-        3 => address,
-        4 => wording.isNotEmpty ? wording : message,
-        _ => [date, venue].where((v) => v.trim().isNotEmpty).join('\n'),
-      }, 1080, 850, TextStyle(fontSize: 38, color: const Color(0xFF55464A), height: 1.5), maxLines: 6);
+    switch (slide) {
+      case 0:
+        drawText(isMuslim ? 'السلام علیکم' : 'YOU ARE INVITED', 650, 850, scriptStyle, maxLines: 2);
+        drawText(isMuslim ? 'Assalamualaikum' : title, 790, 850, bodyStyle);
+        drawText('With love, we invite you to celebrate a beautiful new beginning.',
+            1030, 760, TextStyle(fontSize: 34, color: ink, height: 1.5), maxLines: 4);
+        break;
+      case 1:
+        if (couplePhoto != null) {
+          final target = const Rect.fromLTWH(190, 500, 700, 680);
+          final imageRatio = couplePhoto.width / couplePhoto.height;
+          final targetRatio = target.width / target.height;
+          final crop = imageRatio > targetRatio
+              ? Rect.fromLTWH((couplePhoto.width - couplePhoto.height * targetRatio) / 2, 0, couplePhoto.height * targetRatio, couplePhoto.height.toDouble())
+              : Rect.fromLTWH(0, (couplePhoto.height - couplePhoto.width / targetRatio) / 2, couplePhoto.width.toDouble(), couplePhoto.width / targetRatio);
+          canvas.save();
+          canvas.clipRRect(RRect.fromRectAndRadius(target, const Radius.circular(42)));
+          canvas.drawImageRect(couplePhoto, crop, target, Paint()..filterQuality = FilterQuality.high);
+          canvas.restore();
+        } else {
+          drawText('✦', 610, 500, TextStyle(fontSize: 180, color: gold));
+        }
+        drawText(couple.isEmpty ? title : couple, 1260, 850, scriptStyle, maxLines: 2);
+        drawText(function.isEmpty ? 'A celebration of love' : function, 1390, 850, bodyStyle);
+        break;
+      case 2:
+        drawText('REQUEST THE HONOUR OF YOUR PRESENCE', 650, 800, titleStyle, maxLines: 3);
+        drawText(message.isEmpty ? 'Please join our families as we celebrate this special occasion.' : message,
+            830, 780, bodyStyle, maxLines: 6);
+        drawText(hosts, 1270, 800, TextStyle(fontSize: 38, color: accent), maxLines: 3);
+        break;
+      case 3:
+        drawText(hosts.isEmpty ? 'TOGETHER WITH THEIR FAMILIES' : hosts, 660, 800, titleStyle, maxLines: 4);
+        drawText(couple, 930, 800, scriptStyle, maxLines: 3);
+        drawText(function.isEmpty ? 'invite you to celebrate' : function, 1190, 800, bodyStyle);
+        break;
+      case 4:
+        drawText(function.isEmpty ? (isMuslim ? 'NIKAH' : 'THE CELEBRATION') : function.toUpperCase(),
+            650, 800, scriptStyle);
+        drawText(couple, 810, 800, bodyStyle, maxLines: 2);
+        drawText(date, 1020, 800, titleStyle, maxLines: 3);
+        drawText(venue, 1210, 800, bodyStyle, maxLines: 3);
+        drawText(address, 1400, 800, TextStyle(fontSize: 32, color: ink), maxLines: 3);
+        break;
+      case 5:
+        drawText('SAVE THE DATE', 650, 800, scriptStyle);
+        drawText(date, 850, 800, TextStyle(fontSize: 62, color: const Color(0xFFB94C58), fontWeight: FontWeight.w700), maxLines: 3);
+        drawText([venue, address].where((v) => v.trim().isNotEmpty).join('\n'),
+            1120, 800, bodyStyle, maxLines: 4);
+        drawText('We cannot wait to celebrate with you', 1450, 800,
+            TextStyle(fontSize: 34, color: accent), maxLines: 2);
+        break;
+      case 6:
+        drawText('BARAKALLAH', 650, 800, scriptStyle);
+        drawText(isMuslim ? 'بارك الله لكما وبارك عليكما وجمع بينكما في خير' : 'MAY YOUR NEW JOURNEY BE FILLED WITH LOVE AND BLESSINGS',
+            850, 800, bodyStyle, maxLines: 5);
+        drawText(wording.isEmpty ? 'May your life together be filled with peace, joy and endless blessings.' : wording,
+            1170, 800, TextStyle(fontSize: 34, color: ink, height: 1.5), maxLines: 5);
+        break;
+      default:
+        drawText('WE LOOK FORWARD TO SEEING YOU', 650, 800, titleStyle, maxLines: 3);
+        drawText('Your presence and blessings will make our celebration complete.',
+            880, 800, bodyStyle, maxLines: 5);
+        drawText('WITH LOVE • FAMILY AND FRIENDS', 1300, 800,
+            TextStyle(fontSize: 32, color: accent, letterSpacing: 2), maxLines: 2);
+        drawText(message, 1450, 800, TextStyle(fontSize: 30, color: ink), maxLines: 3);
     }
-    drawText(switch (slide) {
-      0 => 'A NEW BEGINNING',
-      1 => 'A DAY TO REMEMBER',
-      2 => 'MARK YOUR CALENDAR',
-      3 => 'WE LOOK FORWARD TO WELCOMING YOU',
-      4 => message,
-      _ => 'Your blessings mean the world to us',
-    }, 1580, 850, TextStyle(fontSize: 32, color: accent, height: 1.4), maxLines: 4);
+
     final picture = recorder.endRecording();
     final image = await picture.toImage(width.toInt(), height.toInt());
     final data = await image.toByteData(format: ui.ImageByteFormat.png);
@@ -222,6 +352,9 @@ class _WeddingInvitationScreenState extends State<WeddingInvitationScreen>{
     image.dispose();
     return bytes;
   }
+
+  double _cos(double value) => value == 0 ? 1 : math.cos(value);
+  double _sin(double value) => math.sin(value);
 
   Future<void> generateInvitationVideo(Map<String, dynamic> row) async {
     if (saving) return;
@@ -252,7 +385,7 @@ class _WeddingInvitationScreenState extends State<WeddingInvitationScreen>{
       final directory = await getApplicationDocumentsDirectory();
       final stamp = DateTime.now().millisecondsSinceEpoch;
       final frames = <StopMotionFrame>[];
-      for (var i = 0; i < 6; i++) {
+      for (var i = 0; i < 8; i++) {
         final bytes = await _buildInvitationSlide(
           slide: i,
           details: details,
@@ -265,7 +398,7 @@ class _WeddingInvitationScreenState extends State<WeddingInvitationScreen>{
         await frameFile.writeAsBytes(bytes, flush: true);
         frames.add(StopMotionFrame(
           image: EditorLayerImage.file(frameFile),
-          duration: const Duration(seconds: 8),
+          duration: const Duration(seconds: 6),
         ));
       }
       final slideshowPath = '${directory.path}/invitation-${stamp}-slides.mp4';
@@ -763,7 +896,7 @@ class _WeddingInvitationScreenState extends State<WeddingInvitationScreen>{
     appBar:AppBar(title:const Text('Digital Wedding Invitations')),
     body:loading?const Center(child:CircularProgressIndicator()):ListView(padding:const EdgeInsets.all(16),children:[
       const Chip(label:Text('Free feature')),
-      const Text('Create a separate invitation for each function. Add couple photo and details, then create a 48-second vertical MP4 invitation. Instagram references are saved separately and are not automatically copied or analysed.'),
+      const Text('Create a separate invitation for each function. Add couple photo and details, then create an 8-scene, 48-second vertical invitation video. Instagram references are saved separately and are not automatically copied or analysed.'),
       const SizedBox(height:12),
       FilledButton.icon(onPressed:saving?null:createInvitation,icon:const Icon(Icons.add),label:Text(saving?'Saving…':'Create invitation draft')),
       if(error!=null)Text(error!,style:const TextStyle(color:Colors.red)),
@@ -775,7 +908,7 @@ class _WeddingInvitationScreenState extends State<WeddingInvitationScreen>{
           Text('Community: ${details['community'] ?? 'Custom'} • Design: ${row['template_key']}'),
           if ((details['reference_video_url'] ?? '').toString().isNotEmpty) const Text('Instagram inspiration link saved • Reference only; no automatic download or video generation.'),
           if ((details['reference_video_path'] ?? '').toString().isNotEmpty) const Text('Private reference video uploaded • saved for reference, not automatically analysed'),
-          OutlinedButton.icon(onPressed: saving ? null : () => generateInvitationVideo(row), icon: const Icon(Icons.movie_creation_outlined), label: const Text('Create 48-second invitation MP4')),
+          OutlinedButton.icon(onPressed: saving ? null : () => generateInvitationVideo(row), icon: const Icon(Icons.movie_creation_outlined), label: const Text('Create cinematic invitation video')),
           if ((details['function_name'] ?? '').toString().isNotEmpty) Text('Function: ${details['function_name']}'),
           if((details['bride']??'').toString().isNotEmpty||(details['groom']??'').toString().isNotEmpty)Text('${details['bride']??''} & ${details['groom']??''}'),
           if((details['date_time']??'').toString().isNotEmpty)Text('Date: ${details['date_time']}'),
