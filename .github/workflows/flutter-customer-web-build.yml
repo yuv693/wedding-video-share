@@ -50,6 +50,59 @@ jobs:
         run: flutter analyze lib --no-pub --no-fatal-infos
       - name: Build the same Flutter customer app for web
         run: flutter build web --release
+      - name: Set Wedding Video Share branding and desktop install metadata
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+
+          root = Path("build/web")
+          manifest_path = root / "manifest.json"
+          manifest = json.loads(manifest_path.read_text())
+          manifest.update({
+              "name": "Wedding Video Share",
+              "short_name": "Wedding Share",
+              "description": "Wedding Video Share — invitations, albums and wedding video sharing.",
+              "start_url": "./",
+              "scope": "./",
+              "display": "standalone",
+              "orientation": "any",
+              "background_color": "#FFFCF8",
+              "theme_color": "#6F2438",
+              "prefer_related_applications": False
+          })
+          manifest_path.write_text(json.dumps(manifest, indent=2) + "\\n")
+
+          index_path = root / "index.html"
+          html = index_path.read_text()
+          html = html.replace('<meta name="description" content="A new Flutter project.">',
+                              '<meta name="description" content="Wedding Video Share — invitations, albums and wedding video sharing.">')
+          html = html.replace('<meta name="apple-mobile-web-app-title" content="wedding_video_share">',
+                              '<meta name="apple-mobile-web-app-title" content="Wedding Share">')
+          html = html.replace('<title>wedding_video_share</title>', '<title>Wedding Video Share</title>')
+          html = html.replace('<!-- <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"> -->',
+                              '<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">')
+          index_path.write_text(html)
+          PY
+      - name: Verify web install metadata
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          root = Path("build/web")
+          manifest = json.loads((root / "manifest.json").read_text())
+          html = (root / "index.html").read_text()
+          assert manifest["name"] == "Wedding Video Share"
+          assert manifest["short_name"] == "Wedding Share"
+          assert manifest["display"] == "standalone"
+          assert manifest["orientation"] == "any"
+          assert '<title>Wedding Video Share</title>' in html
+          assert 'name="viewport"' in html
+          for icon in manifest["icons"]:
+              assert (root / icon["src"]).is_file(), icon["src"]
+          print("PWA manifest, app title, viewport and icons verified.")
+          PY
       - name: Upload Flutter web build
         uses: actions/upload-artifact@v4
         with:
