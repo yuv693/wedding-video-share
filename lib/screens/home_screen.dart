@@ -30,7 +30,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   bool _busy = false, _uploading = false, _uploadPaused = false, _autoDeleteConsent = false, _pauseRequested = false;
   String? _currentUploadName;
   int _selectedTab = 0;
-  double _uploadProgress = 0;
   int _currentUploadSizeBytes = 0;
   double _lastFileProgress = 0;
   double _smoothedUploadBytesPerSecond = 0;
@@ -405,7 +404,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       setState(() => _status = 'This wedding has reached its 10-video limit. Create a new account for another wedding.');
       return;
     }
-    setState(() { _busy = true; _status = null; _uploadProgress = 0; });
+    setState(() { _busy = true; _status = null; });
     try {
       if (_order == null) {
         final prepared = await supabase.functions.invoke('razorpay-payments', body: {'action': 'prepare_upload'});
@@ -493,7 +492,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           ..reset()
           ..start();
         _status = 'Uploading video ${completed + 1} of ${pending.length}: ${item.name}';
-        _uploadProgress = completed / pending.length;
       });
       try {
         await _uploadService.upload(
@@ -530,7 +528,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               _lastFileProgress = value;
             }
             setState(() {
-              _uploadProgress = (completed + value) / pending.length;
               if (value >= 1) _estimatedUploadRemaining = Duration.zero;
             });
           },
@@ -550,7 +547,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       if (mounted) {
         setState(() {
           _pendingUploads.removeWhere((p) => p.uri == item.uri);
-          _uploadProgress = completed / pending.length;
         });
       }
       await _loadOrder();
@@ -565,7 +561,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       _pauseRequested = false;
       _currentUploadName = null;
       _estimatedUploadRemaining = Duration.zero;
-      _uploadProgress = 1;
     });
     await _loadOrder();
   }
