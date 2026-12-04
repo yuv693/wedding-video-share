@@ -88,6 +88,8 @@ class VideoUploadService {
         throw Exception('Android did not provide a video stream. Please select the video again.');
       }
       final iterator = StreamIterator<List<int>>(source);
+      // Reuse one HTTP connection for all chunks in this upload.
+      final client = http.Client();
       final buffered = <int>[];
       var sourceEnded = false;
       var current = Uint8List(0);
@@ -141,7 +143,7 @@ class VideoUploadService {
           final endByte = startByte + remainingChunk - 1;
           http.Response response;
           try {
-            response = await http.put(
+            response = await client.put(
               uri,
               headers: {
                 'Content-Type': mime,
@@ -151,6 +153,7 @@ class VideoUploadService {
               body: Uint8List.sublistView(current, currentOffset),
             ).timeout(const Duration(minutes: 5));
           } catch (_) {
+            if (shouldPause?.call() == true) throw const UploadPausedException();
             retries++;
             if (retries > 5) {
               throw Exception('Internet interrupted during upload. Reopen the same video to resume.');
@@ -193,6 +196,7 @@ class VideoUploadService {
         }
       } finally {
         await iterator.cancel();
+        client.close();
       }
     }
 
