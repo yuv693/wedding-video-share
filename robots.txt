@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://yuv693.github.io/wedding-video-share/sitemap.xml
