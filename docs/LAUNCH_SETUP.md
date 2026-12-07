@@ -49,8 +49,9 @@ Keep the `DOWNLOAD_WORKER_SECRET` binding configured on that Worker. The Supabas
 
 - Android application ID: com.weddingvideoshare.app.
 - Create a secure Android upload keystore and keep it outside the repository.
-- Add GitHub Actions secrets: ANDROID_KEYSTORE_BASE64, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD and ANDROID_STORE_PASSWORD.
-- The workflow uses the upload keystore only when all four secrets exist. Otherwise the build uses a development signing key.
+- Add GitHub Actions secrets: ANDROID_KEYSTORE_BASE64, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD and ANDROID_STORE_PASSWORD. The workflow also accepts the existing ANDROID_KEYSTORE_PASSWORD secret as a backward-compatible alias for ANDROID_STORE_PASSWORD.
+- ANDROID_KEYSTORE_BASE64 must contain the base64 encoding of the actual JKS upload keystore. The workflow strips whitespace and validates the keystore with keytool before using it.
+- If the keystore is missing or invalid, the workflow continues with a development signing key for testing only. That AAB is NOT suitable for Play Console upload.
 - Back up the upload keystore securely.
 - Publish the privacy policy and terms at stable public HTTPS URLs. Add a monitored support email/address to both documents and the Play listing.
 - Complete screenshots, app icon, content rating, Data safety, target audience and app-access disclosures.
