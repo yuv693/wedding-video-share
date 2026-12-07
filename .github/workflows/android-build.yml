@@ -99,38 +99,63 @@ jobs:
             git push
           fi
 
-      - name: Configure Play Store release signing when secrets are available
+      - name: Configure Play Store release signing
+        id: signing-key
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
           ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD || secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: |
-          if [ -n "$ANDROID_KEYSTORE_BASE64" ] && [ -n "$ANDROID_KEY_ALIAS" ] && [ -n "$ANDROID_KEY_PASSWORD" ] && [ -n "$ANDROID_STORE_PASSWORD" ]; then
-            if printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > android/app/upload-keystore.jks \
-              && keytool -list -keystore android/app/upload-keystore.jks -storepass "$ANDROID_STORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" >/dev/null; then
-              cat > android/key.properties <<EOF
+          set -euo pipefail
+          if [ -z "$ANDROID_KEYSTORE_BASE64" ] || [ -z "$ANDROID_KEY_ALIAS" ] || [ -z "$ANDROID_KEY_PASSWORD" ] || [ -z "$ANDROID_STORE_PASSWORD" ]; then
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::Release signing secrets are incomplete. Building APK for device testing only; no Play Store AAB will be produced."
+            exit 0
+          fi
+
+          # Accept both the raw Base64 value and the KEY=VALUE format that was
+          # accepted by the previously working release workflow.
+          python3 - <<'PY'
+          import base64
+          import os
+          import re
+          from pathlib import Path
+
+          raw = os.environ["ANDROID_KEYSTORE_BASE64"]
+          first = next((line.strip() for line in raw.splitlines() if line.strip()), "")
+          if first.startswith("ANDROID_KEYSTORE_BASE64="):
+              first = first.split("=", 1)[1].strip()
+          first = re.sub(r"\\s+", "", first)
+          try:
+              decoded = base64.b64decode(first, validate=True)
+          except Exception:
+              raise SystemExit("Keystore secret is not valid Base64. Use the complete Base64 value, optionally prefixed with ANDROID_KEYSTORE_BASE64=.")
+          if not decoded:
+              raise SystemExit("Keystore secret decoded to an empty file.")
+          Path("android/app/upload-keystore.jks").write_bytes(decoded)
+          print("Keystore Base64 decoded successfully.")
+          PY
+
+          keytool -list -keystore android/app/upload-keystore.jks -storepass "$ANDROID_STORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" >/dev/null
+          cat > android/key.properties <<EOF
           storePassword=$ANDROID_STORE_PASSWORD
           keyPassword=$ANDROID_KEY_PASSWORD
           keyAlias=$ANDROID_KEY_ALIAS
           storeFile=upload-keystore.jks
           EOF
-              echo "Play Store release signing configured."
-            else
-              rm -f android/app/upload-keystore.jks android/key.properties
-              echo "::warning::Upload keystore could not be decoded or validated. Continuing with a test-only development signature; do NOT upload this AAB to Play Console."
-            fi
-          else
-            echo "::warning::Release keystore secrets are incomplete. Continuing with a test-only development signature; do NOT upload this AAB to Play Console."
-          fi
+          echo "configured=true" >> "$GITHUB_OUTPUT"
+          echo "Play Store release signing configured."
 
       - name: Build Android App Bundle
+        if: steps.signing-key.outputs.configured == 'true'
         run: flutter build appbundle --release
 
       - name: Build installable Android APK
         run: flutter build apk --release
 
       - name: Upload AAB artifact
+        if: steps.signing-key.outputs.configured == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: wedding-video-share-android-aab
