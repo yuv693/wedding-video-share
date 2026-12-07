@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:app_links/app_links.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:qr_flutter/qr_flutter.dart';
+import 'package:razorpay_flutter/razorpay_flutter.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -21,12 +21,13 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   final _uploadService = VideoUploadService();
   final _appLinks = AppLinks();
+  final Razorpay _razorpay = Razorpay();
   StreamSubscription<Uri>? _linkSubscription;
   Timer? _statusRefreshTimer;
   bool _refreshing = false;
   bool _busy = false, _uploading = false, _autoDeleteConsent = false, _pauseRequested = false;
   String? _currentUploadName;
-  String? _manualPaymentStatus;
+  String? _pendingRazorpayOrderId;
   int _selectedTab = 0;
   double _uploadProgress = 0;
   String? _status, _driveEmail, _shareUrl, _sharePin;
@@ -41,6 +42,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _razorpay.on(Razorpay.EVENT_PAYMENT_SUCCESS, _handlePaymentSuccess);
+    _razorpay.on(Razorpay.EVENT_PAYMENT_ERROR, _handlePaymentError);
+    _razorpay.on(Razorpay.EVENT_EXTERNAL_WALLET, _handleExternalWallet);
     _statusRefreshTimer = Timer.periodic(const Duration(seconds: 15), (_) {
       if (mounted && WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
         unawaited(_refresh());
@@ -57,6 +61,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     _statusRefreshTimer?.cancel();
     _linkSubscription?.cancel();
+    _razorpay.clear();
     super.dispose();
   }
 
@@ -90,7 +95,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('Start another wedding?'),
-        content: const Text('This creates a separate customer account for a new wedding. The new account needs its own ₹290 payment. Your completed wedding remains saved in the previous account. Your saved Google Drive connection will be reused.'),
+        content: const Text('This creates a separate customer account for a new wedding. The new account needs its own ₹299 payment. Your completed wedding remains saved in the previous account. Your saved Google Drive connection will be reused.'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancel')),
           FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Create new account')),
@@ -153,7 +158,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         _driveEmail = null;
         _shareUrl = null;
         _sharePin = null;
-        _manualPaymentStatus = null;
+        _pendingRazorpayOrderId = null;
         _status = 'New wedding account created. Your saved Google Drive is connected.';
       });
       await _refresh();
@@ -174,7 +179,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       await _loadOrder();
       await _loadQuota();
       await _loadNotifications();
-      await _loadManualPaymentStatus();
     } finally {
       _refreshing = false;
     }
@@ -274,115 +278,81 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _loadManualPaymentStatus() async {
-    try {
-      final response = await supabase.functions.invoke('manual-payments', body: {'action': 'status'});
-      final data = _map(response.data);
-      if (response.status == 200 && mounted) {
-        setState(() => _manualPaymentStatus = data['status']?.toString());
-      }
-    } catch (_) {
-      // Payment status remains protected by the server; refresh can retry.
-    }
-  }
-
   Future<void> _startPayment() async {
     if (!_videos.any((v) => v['upload_status'] == 'uploaded' && v['deleted_at'] == null) || _order == null) {
       setState(() => _status = 'Upload your wedding video first. Payment is needed when you share it.');
       return;
     }
-    if (_manualPaymentStatus == 'pending') {
-      setState(() => _status = 'Your payment request is already submitted. Please wait for manual verification.');
+    if (_order?['payment_status'] == 'paid') {
+      setState(() => _status = 'Your ₹299 payment is already verified. Create your private share link.');
       return;
     }
-
-    const upiId = 'paytm.s4ow732@pty';
-    const payeeName = 'Kausharbanu Yunus Malek';
-    final upiUri = Uri(
-      scheme: 'upi',
-      host: 'pay',
-      queryParameters: {
-        'pa': upiId,
-        'pn': payeeName,
-        'am': '290.00',
-        'cu': 'INR',
-        'tn': 'Wedding Video Share',
-      },
-    );
-    final confirmedPaid = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Pay ₹290 by UPI'),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Text('Scan this QR with any UPI app and pay exactly ₹290.'),
-              const SizedBox(height: 12),
-              QrImageView(data: upiUri.toString(), size: 220),
-              const SizedBox(height: 8),
-              const Text('Kausharbanu Yunus Malek', style: TextStyle(fontWeight: FontWeight.w700)),
-              SelectableText(upiId),
-              TextButton.icon(
-                onPressed: () => Clipboard.setData(const ClipboardData(text: upiId)),
-                icon: const Icon(Icons.copy),
-                label: const Text('Copy UPI ID'),
-              ),
-              OutlinedButton.icon(
-                onPressed: () async {
-                  final launched = await launchUrl(upiUri, mode: LaunchMode.externalApplication);
-                  if (!launched && mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('No UPI app could open the payment link. Scan the QR instead.')),
-                    );
-                  }
-                },
-                icon: const Icon(Icons.account_balance_wallet_outlined),
-                label: const Text('Open UPI app'),
-              ),
-              const SizedBox(height: 8),
-              const Text(
-                'After you pay, tap “I have paid”. Your request will remain pending until the owner checks the payment in Paytm.',
-                textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 12, color: Colors.black54),
-              ),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(dialogContext, true),
-            child: const Text('I have paid'),
-          ),
-        ],
-      ),
-    );
-    if (confirmedPaid != true || !mounted) return;
-
     setState(() { _busy = true; _status = null; });
     try {
-      final response = await supabase.functions.invoke('manual-payments', body: {
-        'action': 'submit',
-      });
+      final response = await supabase.functions.invoke('razorpay-payments', body: {'action': 'create_order'});
       final data = _map(response.data);
-      if (response.status != 200 || data['ok'] != true) {
-        throw Exception(data['note']?.toString() ?? data['error']?.toString() ?? 'Could not submit payment request.');
+      final keyId = data['keyId']?.toString();
+      final gatewayOrderId = data['razorpayOrderId']?.toString();
+      final amountPaise = (data['amountPaise'] as num?)?.toInt();
+      if (response.status != 200 || data['ok'] != true || keyId == null || gatewayOrderId == null || amountPaise != 29900) {
+        throw Exception(data['error']?.toString() ?? 'Razorpay checkout could not be started.');
       }
-      if (mounted) {
-        setState(() {
-          _manualPaymentStatus = data['status']?.toString() ?? 'pending';
-          _status = 'Payment request submitted. Sharing will unlock only after the owner verifies the ₹290 payment.';
-        });
-      }
+      _pendingRazorpayOrderId = gatewayOrderId;
+      _razorpay.open({
+        'key': keyId, 'amount': amountPaise, 'currency': 'INR',
+        'name': 'Wedding Video Share',
+        'description': 'One wedding video upload and private sharing',
+        'order_id': gatewayOrderId,
+        'retry': {'enabled': true, 'max_count': 2},
+        'theme': {'color': '#6F2438'},
+      });
     } catch (e) {
-      if (mounted) setState(() => _status = 'Payment request: $e');
+      if (mounted) setState(() => _status = 'Payment setup: $e');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  Future<void> _handlePaymentSuccess(PaymentSuccessResponse payment) async {
+    final gatewayOrderId = payment.orderId ?? _pendingRazorpayOrderId;
+    final paymentId = payment.paymentId;
+    final signature = payment.signature;
+    if (gatewayOrderId == null || paymentId == null || signature == null) {
+      if (mounted) setState(() => _status = 'Payment received by checkout, but verification details are missing. Refresh before trying again.');
+      return;
+    }
+    if (!mounted) return;
+    setState(() { _busy = true; _status = 'Payment received. Verifying securely with Razorpay…'; });
+    try {
+      final response = await supabase.functions.invoke('razorpay-payments', body: {
+        'action': 'verify_payment',
+        'razorpayOrderId': gatewayOrderId,
+        'razorpayPaymentId': paymentId,
+        'razorpaySignature': signature,
+      });
+      final data = _map(response.data);
+      if (response.status != 200 || data['ok'] != true || data['verified'] != true) {
+        throw Exception(data['error']?.toString() ?? 'Server could not verify this payment yet.');
+      }
+      _pendingRazorpayOrderId = null;
+      await _refresh();
+      if (mounted) setState(() => _status = _order?['payment_status'] == 'paid'
+        ? '₹299 payment verified. Your private sharing is unlocked.'
+        : '₹299 payment verified. Refreshing your wedding account…');
+    } catch (e) {
+      if (mounted) setState(() => _status = 'Payment verification pending: $e. Do not pay again; refresh this screen.');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  void _handlePaymentError(PaymentFailureResponse error) {
+    _pendingRazorpayOrderId = null;
+    if (mounted) setState(() => _status = 'Payment was not completed: ${error.message ?? 'Please try again.'}');
+  }
+
+  void _handleExternalWallet(ExternalWalletResponse wallet) {
+    if (mounted) setState(() => _status = 'External wallet selected: ${wallet.walletName ?? 'wallet'}. Complete payment in the wallet.');
   }
 
   Future<void> _loadPendingUploads() async {
@@ -402,7 +372,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     setState(() { _busy = true; _status = null; _uploadProgress = 0; });
     try {
       if (_order == null) {
-        final prepared = await supabase.functions.invoke('manual-payments', body: {'action': 'prepare_upload'});
+        final prepared = await supabase.functions.invoke('razorpay-payments', body: {'action': 'prepare_upload'});
         final preparedData = _map(prepared.data);
         if (prepared.status != 200 || preparedData['ok'] != true) {
           throw Exception(preparedData['note']?.toString() ?? preparedData['error']?.toString() ?? 'Could not prepare your upload.');
@@ -757,14 +727,14 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   const Text('Your Wedding', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
                   const SizedBox(height: 6),
-                  const Text('₹290  •  One-Wedding Plan'),
+                  const Text('₹299  •  One-Wedding Plan'),
                   const Text('Upload up to 10 wedding videos, each up to 40 GB.'),
                   const Text('Maximum video size: 40 GB (decimal).'),
                   const SizedBox(height: 12),
                   if (paid)
                     const Row(children: [Icon(Icons.verified, color: Colors.green), SizedBox(width: 8), Text('Payment verified by server')])
                   else
-                    const Text('Upload your wedding video first. Pay ₹290 only when you are ready to share it.\nRecovery email is optional.'),
+                    const Text('Upload your wedding video first. Pay ₹299 only when you are ready to share it.\nRecovery email is optional.'),
                   if (_order != null) ...[
                     const SizedBox(height: 8),
                     Text('Order status: ${_order!['payment_status'] ?? 'pending'}'),
@@ -867,7 +837,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     const Text('A private link, ready to send.', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
                     const SizedBox(height: 8),
-                    const Text("Pay ₹290 to unlock private sharing. After the receiver's full video transfer is verified by our server, the Google Drive copy will be automatically deleted if you confirm below. Your phone original is never deleted."),
+                    const Text("Pay ₹299 to unlock private sharing. After the receiver's full video transfer is verified by our server, the Google Drive copy will be automatically deleted if you confirm below. Your phone original is never deleted."),
                     const SizedBox(height: 12),
                     CheckboxListTile(
                       contentPadding: EdgeInsets.zero,
@@ -877,18 +847,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                       title: const Text('I agree: automatically delete each Google Drive video after its full receiver download is verified.'),
                       subtitle: const Text('Only the Google Drive copy is deleted. The original on your phone is not touched. If the download is interrupted or cannot be verified, the Drive copy is kept.'),
                     ),
-                    if (!paid && _manualPaymentStatus == 'pending')
-                      const ListTile(
-                        contentPadding: EdgeInsets.zero,
-                        leading: Icon(Icons.hourglass_top_rounded, color: Colors.orange),
-                        title: Text('UPI payment submitted'),
-                        subtitle: Text('Waiting for manual verification. Refresh this screen for status updates.'),
-                      )
-                    else if (!paid)
+                    if (!paid)
                       FilledButton.icon(
                         onPressed: _busy || _uploading || !_autoDeleteConsent ? null : _startPayment,
                         icon: const Icon(Icons.qr_code_2_rounded),
-                        label: const Text('Pay ₹290 by QR / UPI'),
+                        label: const Text('Pay ₹299 by QR / UPI'),
                         style: FilledButton.styleFrom(backgroundColor: burgundy),
                       )
                     else
