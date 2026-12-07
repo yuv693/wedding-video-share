@@ -54,7 +54,7 @@ jobs:
           from pathlib import Path
           p = Path("android/app/src/main/AndroidManifest.xml")
           s = p.read_text()
-          intent = '''
+          intent = ''' 
                   <intent-filter>
                       <action android:name="android.intent.action.VIEW" />
                       <category android:name="android.intent.category.DEFAULT" />
@@ -63,11 +63,11 @@ jobs:
                   </intent-filter>
           '''
           if 'android:scheme="weddingvideoshare"' not in s:
-              s = s.replace("</activity>", intent + "\n        </activity>")
+              s = s.replace("</activity>", intent + "\\n        </activity>")
               p.write_text(s)
           PY
 
-      - name: Set Android compile SDK to 36
+      - name: Set Android SDK levels for Play Store
         run: |
           python3 - <<'PY'
           from pathlib import Path
@@ -75,12 +75,15 @@ jobs:
           if p.exists():
               s = p.read_text()
               s = s.replace("compileSdk = flutter.compileSdkVersion", "compileSdk = 36")
+              s = s.replace("targetSdk = flutter.targetSdkVersion", "targetSdk = 36")
               p.write_text(s)
           else:
               p = Path("android/app/build.gradle")
               s = p.read_text()
               s = s.replace("compileSdkVersion flutter.compileSdkVersion", "compileSdkVersion 36")
               s = s.replace("compileSdk flutter.compileSdkVersion", "compileSdk 36")
+              s = s.replace("targetSdkVersion flutter.targetSdkVersion", "targetSdkVersion 36")
+              s = s.replace("targetSdk flutter.targetSdkVersion", "targetSdk 36")
               p.write_text(s)
           PY
 
@@ -101,7 +104,7 @@ jobs:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-          ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
+          ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD || secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: |
           if [ -n "$ANDROID_KEYSTORE_BASE64" ] && [ -n "$ANDROID_KEY_ALIAS" ] && [ -n "$ANDROID_KEY_PASSWORD" ] && [ -n "$ANDROID_STORE_PASSWORD" ]; then
             printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android/app/upload-keystore.jks
@@ -113,7 +116,7 @@ jobs:
           EOF
             echo "Play Store release signing configured."
           else
-            echo "Release keystore secrets are not configured; this build will use the development signing key."
+            echo "::warning::Release keystore secrets are incomplete; this build uses the development signing key and is NOT Play Store upload-ready."
           fi
 
       - name: Build Android App Bundle
