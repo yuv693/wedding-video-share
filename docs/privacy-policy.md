@@ -17,7 +17,7 @@ This policy explains how Wedding Video Share handles information when you use th
 - **Technical information:** service providers may process IP addresses, request timestamps, device/browser details and security logs when you sign in, upload or download.
 
 ## How information is used
-We use this information to authenticate your account, connect to the Google Drive account you choose, upload your selected video to a Wedding Video Share folder in that Drive, create a private guest link, process the ₹290 payment, stream the video to guests, verify transfer completion and provide customer support.
+We use this information to authenticate your account, connect to the Google Drive account you choose, upload your selected video to a Wedding Video Share folder in that Drive, create a private guest link, process the ₹299 payment, stream the video to guests, verify transfer completion and provide customer support.
 
 The app never deletes the original video on your phone. Before sharing, you can separately consent to automatic deletion of the Wedding Video Share copy from your Google Drive after the download service streams the full expected number of bytes and records completion. If you do not consent, or the transfer is interrupted or cannot be verified, the Drive copy is kept. This server-side transfer check does not prove that the receiver's device saved the file to disk.
 
