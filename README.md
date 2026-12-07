@@ -36,6 +36,7 @@ These are implemented UI/code paths, not proof that every third-party integratio
 
 ## Launch checklist
 - [Provider setup and Play Store launch checklist](docs/LAUNCH_SETUP.md)
+- [Google Play Store listing and Data Safety draft](docs/PLAY_STORE_LISTING.md)
 
 ## Legal and public information pages
 
