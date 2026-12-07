@@ -12,7 +12,7 @@ In Supabase Dashboard:
 3. Enable the Email provider.
 4. In Authentication → Email Templates → Email Change, use {{ .Token }} so the account-linking screen receives a six-digit email-change code. In Authentication → Email Templates → Magic Link, also use {{ .Token }} so account recovery sends a six-digit sign-in code. Templates that send only {{ .ConfirmationURL }} send links instead of the codes expected by these screens.
 5. Configure production SMTP and test delivery, spam-folder handling, resend limits and OTP expiry.
-6. Test Get Started → Account → Protect your account → verify email → connect Google Drive → upload one video → Share Video – Pay ₹290 → reinstall on a test device → Recover account. Confirm the original order and video remain.
+6. Test Get Started → Account → Protect your account → verify email → connect Google Drive → upload one video → Share Video – Pay ₹299 → reinstall on a test device → Recover account. Confirm the original order and video remain.
 
 Do not let customers upload or pay until a recovery email is verified. Phone-only recovery is not enabled in this app build.
 
@@ -60,7 +60,7 @@ Keep the `DOWNLOAD_WORKER_SECRET` binding configured on that Worker. The Supabas
 
 - Link and verify a recovery email, then recover the same account after app data is cleared or the app is reinstalled.
 - Test Google Drive OAuth, account email and quota.
-- Test upload first without payment, then ₹290 payment from the Share Video action; confirm the share link appears only after webhook verification.
+- Test upload first without payment, then ₹299 payment from the Share Video action; confirm the share link appears only after webhook verification.
 - Interrupt a small upload, reselect the same file and confirm resume.
 - Test a large upload near 40 GB on a suitable Drive account with enough available storage.
 - Confirm an unpaid uploaded video cannot create or open a guest share link.
