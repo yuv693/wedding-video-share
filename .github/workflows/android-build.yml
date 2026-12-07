@@ -54,7 +54,7 @@ jobs:
           from pathlib import Path
           p = Path("android/app/src/main/AndroidManifest.xml")
           s = p.read_text()
-          intent = ''' 
+          intent = '''
                   <intent-filter>
                       <action android:name="android.intent.action.VIEW" />
                       <category android:name="android.intent.category.DEFAULT" />
@@ -63,7 +63,7 @@ jobs:
                   </intent-filter>
           '''
           if 'android:scheme="weddingvideoshare"' not in s:
-              s = s.replace("</activity>", intent + "\\n        </activity>")
+              s = s.replace("</activity>", intent + "\n        </activity>")
               p.write_text(s)
           PY
 
