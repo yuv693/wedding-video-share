@@ -6,7 +6,7 @@ Status: preparation draft only. Do not publish until payment, Google Drive OAuth
 
 - App name: Wedding Video Share
 - Android package: `com.weddingvideoshare.app`
-- Current release candidate: `1.0.2+3`
+- Current release candidate: `1.0.3+4`
 - Suggested category: Video Players & Editors (confirm in Play Console)
 - Short description (under 80 characters): Share wedding videos privately with family using your own Google Drive.
 
@@ -30,7 +30,7 @@ Wedding Video Share helps you share wedding memories privately with family and g
 - An interrupted or unverified transfer does not trigger automatic deletion.
 - The server-side transfer check does not prove that the receiver's device saved the file.
 
-An internet connection and a Google Account with sufficient Drive storage are required. Google Drive, Supabase, Cloudflare and payment providers process information as described in the Privacy Policy.
+The one-wedding sharing plan costs ₹299 per wedding. Payment is processed through Razorpay and must be confirmed by the server before private sharing is unlocked. An internet connection and a Google Account with sufficient Drive storage are required. Google Drive, Supabase, Cloudflare and payment providers process information as described in the Privacy Policy.
 
 ## Support and policy links
 
@@ -60,9 +60,9 @@ An internet connection and a Google Account with sufficient Drive storage are re
 
 ## Release blockers
 
-1. Confirm the actual customer price and reconcile the app, database constraints, and deployed payment function.
+1. Run end-to-end ₹299 Razorpay test-mode and live-mode payment verification from the release build; never mark an unverified checkout as paid.
 2. Replace the invalid GitHub upload-keystore secret with a valid base64-encoded JKS and confirm alias/password using the build workflow.
 3. Complete Google Drive OAuth production verification and test a real Drive upload.
-4. Wire the app's payment button to the active server-verified payment flow; the currently deployed manual-payment endpoint returns HTTP 410.
+4. Confirm the Android checkout opens Razorpay, handles cancel/failure, verifies captured payment server-side, and unlocks sharing only after server confirmation.
 5. Test share-link creation, PIN validation, guest download, interrupted transfer, consent-based Drive-copy deletion, and account recovery on real devices.
 6. Review Supabase security warnings and complete legal review before public release.
