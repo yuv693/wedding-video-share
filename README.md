@@ -4,12 +4,12 @@ Flutter Android app for private wedding-video sharing.
 
 ## Product rules
 - One customer account is for exactly one wedding video upload/share cycle.
-- The video upload is free; ₹290 is charged only when the customer chooses to share.
+- The video upload is free; ₹299 is charged only when the customer chooses to share.
 - Maximum video size: 40,000,000,000 bytes (40 GB decimal); actual upload is also limited by available Google Drive quota.
 - The video is stored in the customer's own Google Drive.
 - The app never deletes the original video from the phone.
 - Upload locks only after the server verifies the full receiver transfer.
-- A new wedding video requires a new customer account and a new ₹290 payment.
+- A new wedding video requires a new customer account and a new ₹299 payment.
 
 ## Current app flow
 1. Welcome page creates a private Supabase anonymous customer session. No Supabase Google sign-in is used.
@@ -17,7 +17,7 @@ Flutter Android app for private wedding-video sharing.
 3. Customer connects Google Drive separately using Drive OAuth.
 4. Customer uploads one video to their own Drive using resumable upload.
 5. Before sharing, the customer explicitly consents to deletion of the Drive copy after a complete server-verified receiver transfer.
-6. After upload, the customer taps **Share Video – Pay ₹290**.
+6. After upload, the customer taps **Share Video – Pay ₹299**.
 7. Razorpay payment is not treated as paid until the server verifies its webhook.
 8. Only after payment verification, the app creates a private receiver link and six-digit PIN.
 9. The receiver enters the PIN and downloads the video. The server verifies the full streamed byte count.
