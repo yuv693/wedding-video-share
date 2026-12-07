@@ -107,17 +107,21 @@ jobs:
           ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD || secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: |
           if [ -n "$ANDROID_KEYSTORE_BASE64" ] && [ -n "$ANDROID_KEY_ALIAS" ] && [ -n "$ANDROID_KEY_PASSWORD" ] && [ -n "$ANDROID_STORE_PASSWORD" ]; then
-            printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > android/app/upload-keystore.jks
-            keytool -list -keystore android/app/upload-keystore.jks -storepass "$ANDROID_STORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" >/dev/null
-            cat > android/key.properties <<EOF
+            if printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > android/app/upload-keystore.jks \
+              && keytool -list -keystore android/app/upload-keystore.jks -storepass "$ANDROID_STORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" >/dev/null; then
+              cat > android/key.properties <<EOF
           storePassword=$ANDROID_STORE_PASSWORD
           keyPassword=$ANDROID_KEY_PASSWORD
           keyAlias=$ANDROID_KEY_ALIAS
           storeFile=upload-keystore.jks
           EOF
-            echo "Play Store release signing configured."
+              echo "Play Store release signing configured."
+            else
+              rm -f android/app/upload-keystore.jks android/key.properties
+              echo "::warning::Upload keystore could not be decoded or validated. Continuing with a test-only development signature; do NOT upload this AAB to Play Console."
+            fi
           else
-            echo "::warning::Release keystore secrets are incomplete; this build uses the development signing key and is NOT Play Store upload-ready."
+            echo "::warning::Release keystore secrets are incomplete. Continuing with a test-only development signature; do NOT upload this AAB to Play Console."
           fi
 
       - name: Build Android App Bundle
