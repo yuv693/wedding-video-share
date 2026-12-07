@@ -850,7 +850,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     if (!paid)
                       FilledButton.icon(
                         onPressed: _busy || _uploading || !_autoDeleteConsent ? null : _startPayment,
-                        icon: const Icon(Icons.qr_code_2_rounded),
+                        icon: const Icon(Icons.lock_outline_rounded),
                         label: const Text('Pay ₹299 securely with Razorpay'),
                         style: FilledButton.styleFrom(backgroundColor: burgundy),
                       )
