@@ -49,14 +49,20 @@ jobs:
           ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
         run: |
           if [ -n "$ANDROID_KEYSTORE_BASE64" ] && [ -n "$ANDROID_KEY_ALIAS" ] && [ -n "$ANDROID_KEY_PASSWORD" ] && [ -n "$ANDROID_STORE_PASSWORD" ]; then
-            printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android/app/upload-keystore.jks
-            cat > android/key.properties <<EOF
+            if printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > /tmp/wvs-upload-keystore.jks 2>/dev/null &&
+               keytool -list -keystore /tmp/wvs-upload-keystore.jks -storepass "$ANDROID_STORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" >/dev/null 2>&1; then
+              mv /tmp/wvs-upload-keystore.jks android/app/upload-keystore.jks
+              cat > android/key.properties <<EOF
           storePassword=$ANDROID_STORE_PASSWORD
           keyPassword=$ANDROID_KEY_PASSWORD
           keyAlias=$ANDROID_KEY_ALIAS
           storeFile=upload-keystore.jks
           EOF
-            echo "Consistent release signing configured."
+              echo "Valid release keystore configured."
+            else
+              rm -f /tmp/wvs-upload-keystore.jks android/app/upload-keystore.jks android/key.properties
+              echo "::warning::Upload keystore secret is invalid; building a debug-signed test APK only."
+            fi
           else
             echo "No release keystore configured; using the CI development signing key for this test build."
           fi
