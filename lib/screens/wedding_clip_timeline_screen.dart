@@ -5,6 +5,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:flutter/material.dart';
 
 import '../services/backend.dart';
+import '../services/editor_media_sync_service.dart';
 
 class WeddingClipTimelineScreen extends StatefulWidget {
   const WeddingClipTimelineScreen({
@@ -25,6 +26,7 @@ class _WeddingClipTimelineScreenState extends State<WeddingClipTimelineScreen> {
   bool _loading = true;
   bool _saving = false;
   String? _error;
+  final _mediaSync = EditorMediaSyncService();
 
   @override
   void initState() {
@@ -36,17 +38,33 @@ class _WeddingClipTimelineScreenState extends State<WeddingClipTimelineScreen> {
     try {
       final row = await supabase
           .from('wedding_editor_projects')
-          .select('timeline_json')
+          .select('id,timeline_json')
           .eq('project_id', widget.projectId)
           .order('updated_at', ascending: false)
           .limit(1)
           .maybeSingle();
+      final editorProjectId = row?['id']?.toString();
       final timeline = row?['timeline_json'];
       final saved = timeline is Map ? timeline['clips'] : null;
       if (saved is List) {
-        _clips
-          ..clear()
-          ..addAll(saved.whereType<Map>().map((item) => Map<String, dynamic>.from(item)));
+        final restored = saved.whereType<Map>()
+            .map((item) => Map<String, dynamic>.from(item)).toList();
+        if (editorProjectId != null) {
+          for (final clip in restored) {
+            final path = clip['path']?.toString();
+            final driveId = clip['driveFileId']?.toString();
+            if ((path == null || !File(path).existsSync()) &&
+                driveId != null && driveId.isNotEmpty) {
+              final file = await _mediaSync.downloadFile(
+                editorProjectId: editorProjectId,
+                fileId: driveId,
+                filename: clip['name']?.toString() ?? 'Wedding clip.mp4',
+              );
+              clip['path'] = file.path;
+            }
+          }
+        }
+        _clips..clear()..addAll(restored);
       }
     } catch (e) {
       _error = 'Could not load clip timeline: $e';
@@ -147,19 +165,62 @@ class _WeddingClipTimelineScreenState extends State<WeddingClipTimelineScreen> {
       final timeline = previous is Map
           ? Map<String, dynamic>.from(previous)
           : <String, dynamic>{};
-      timeline['version'] = 3;
-      timeline['clips'] = _clips.map((clip) => {
-        'id': clip['id'],
-        'name': clip['name'],
-        'path': clip['path'],
-        'sizeBytes': clip['sizeBytes'],
-        'trimStartMs': clip['trimStartMs'] ?? 0,
-        'trimEndMs': clip['trimEndMs'],
-        'playbackSpeed': clip['playbackSpeed'] ?? 1.0,
-      }).toList();
-      timeline['clipOrder'] = _clips.map((clip) => clip['id']).toList();
+      timeline['version'] = 4;
+
+      // Create the editor row first because Drive media assets are scoped to it.
+      String editorProjectId;
+      if (existing == null) {
+        final created = await supabase.from('wedding_editor_projects').insert({
+          'project_id': widget.projectId,
+          'owner_customer_id': projectOwnerId,
+          'name': 'Wedding edit',
+          'timeline_json': timeline,
+          'updated_at': DateTime.now().toIso8601String(),
+        }).select('id').single();
+        editorProjectId = created['id'].toString();
+      } else {
+        editorProjectId = existing['id'].toString();
+      }
+
+      final savedClips = <Map<String, dynamic>>[];
+      for (final clip in _clips) {
+        final item = Map<String, dynamic>.from(clip);
+        final localPath = item['path']?.toString();
+        if (localPath != null && File(localPath).existsSync() &&
+            (item['driveFileId'] == null || item['driveFileId'].toString().isEmpty)) {
+          final extension = localPath.split('.').last.toLowerCase();
+          const mimeTypes = {
+            'mp4': 'video/mp4', 'mov': 'video/quicktime',
+            'm4v': 'video/x-m4v', 'webm': 'video/webm',
+            'mkv': 'video/x-matroska', '3gp': 'video/3gpp',
+          };
+          final uploaded = await _mediaSync.uploadFile(
+            editorProjectId: editorProjectId,
+            file: File(localPath),
+            filename: item['name']?.toString() ?? 'Wedding clip.mp4',
+            mimeType: mimeTypes[extension] ?? 'video/mp4',
+            mediaKind: 'video',
+          );
+          item['driveFileId'] = uploaded['fileId']?.toString();
+          if (item['driveFileId'] == null || item['driveFileId'].toString().isEmpty) {
+            throw Exception('Google Drive did not confirm the selected video clip.');
+          }
+        }
+        savedClips.add({
+          'id': item['id'],
+          'name': item['name'],
+          'path': item['path'],
+          'driveFileId': item['driveFileId'],
+          'sizeBytes': item['sizeBytes'],
+          'trimStartMs': item['trimStartMs'] ?? 0,
+          'trimEndMs': item['trimEndMs'],
+          'playbackSpeed': item['playbackSpeed'] ?? 1.0,
+        });
+      }
+      timeline['clips'] = savedClips;
+      timeline['clipOrder'] = savedClips.map((clip) => clip['id']).toList();
       timeline['status'] = 'editable_timeline_draft';
-      timeline['mediaNote'] = 'Working copies are stored in this app private folder for timeline rendering. Original media remains unchanged; no source files are uploaded to company storage.';
+      timeline['mediaNote'] = 'Editable clip settings are stored with verified source-media references in the customer-owned Google Drive. Original source files remain unchanged.';
       final payload = {
         'project_id': widget.projectId,
         'owner_customer_id': projectOwnerId,
@@ -167,11 +228,7 @@ class _WeddingClipTimelineScreenState extends State<WeddingClipTimelineScreen> {
         'timeline_json': timeline,
         'updated_at': DateTime.now().toIso8601String(),
       };
-      if (existing == null) {
-        await supabase.from('wedding_editor_projects').insert(payload);
-      } else {
-        await supabase.from('wedding_editor_projects').update(payload).eq('id', existing['id']);
-      }
+      await supabase.from('wedding_editor_projects').update(payload).eq('id', editorProjectId);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Clip order saved to your editable timeline.')),
@@ -206,7 +263,7 @@ class _WeddingClipTimelineScreenState extends State<WeddingClipTimelineScreen> {
                     label: const Text('Add multiple video clips'),
                   ),
                   const Text(
-                    'Drag clips to reorder them. Original files are not changed or uploaded.',
+                    'Drag clips to reorder them. Saving backs up editable source clips to your own connected Google Drive.',
                     style: TextStyle(fontSize: 12, color: Colors.black54),
                   ),
                 ]),
@@ -232,7 +289,7 @@ class _WeddingClipTimelineScreenState extends State<WeddingClipTimelineScreen> {
                               leading: CircleAvatar(child: Text('${index + 1}')),
                               title: Text(clip['name']?.toString() ?? 'Wedding clip'),
                               subtitle: Text(
-                                clip['path'] == null ? 'Source needs to be selected again' : 'Copied to secure app-private working folder',
+                                clip['driveFileId'] != null ? 'Backed up to your connected Google Drive' : (clip['path'] == null ? 'Source needs to be selected again' : 'Ready to back up to your Google Drive'),
                               ),
                               trailing: Row(mainAxisSize: MainAxisSize.min, children: [
                                 IconButton(
