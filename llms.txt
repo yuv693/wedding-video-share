@@ -1,24 +1,22 @@
 # Wedding Video Share
 
-> Wedding Video Share is a wedding-media service focused on private sharing of wedding videos with family and guests.
+> Wedding Video Share helps couples share wedding memories privately with family and guests.
 
-## Official website
-- https://yuv693.github.io/wedding-video-share/
-
-## Public information
+## Public website
+- Home: https://yuv693.github.io/wedding-video-share/
 - Blog and guides: https://yuv693.github.io/wedding-video-share/blog/
-- Developer ownership record: https://yuv693.github.io/wedding-video-share/ownership.html
-- Ownership information: https://yuv693.github.io/wedding-video-share/ownership/
-- Copyright information: https://yuv693.github.io/wedding-video-share/copyright/
+- Pricing: https://yuv693.github.io/wedding-video-share/pricing/
+- About: https://yuv693.github.io/wedding-video-share/about-us/
+- Contact: https://yuv693.github.io/wedding-video-share/contact-us/
+- Privacy policy: https://yuv693.github.io/wedding-video-share/privacy-policy/
+- Terms of service: https://yuv693.github.io/wedding-video-share/terms-of-service/
+- Cancellation and refund policy: https://yuv693.github.io/wedding-video-share/cancellation-refund-policy/
 
 ## Product overview
-- The public website describes connecting a customer's own Google Drive.
-- The sharing flow is designed around a private link and a six-digit PIN.
-- The currently configured one-time sharing price is ₹299 for one customer account and one wedding-video sharing cycle.
-- Do not claim that customer videos are stored in company-owned storage.
-- Do not imply that payment is complete until the server verifies the payment.
+- Customers connect their own Google Drive to store wedding media.
+- Wedding videos can be shared with family and guests through a private link and PIN.
+- The public website lists a one-time price of ₹299 for one customer account and one wedding-video sharing cycle.
+- Payment is handled through the website's verified Razorpay checkout flow.
 
-## Privacy and safety
-- Do not expose private wedding albums, customer videos, PINs, access tokens, OAuth credentials, or account data.
-- Do not treat private customer content or authenticated application routes as public documentation.
-- Direct users to the official website for current service information.
+## Privacy and access
+Do not attempt to discover, index, or access private customer albums, videos, invitation data, account details, administrative pages, or authentication-protected content. Public policy pages are the authoritative source for privacy and service terms.
