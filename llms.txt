@@ -1,0 +1,24 @@
+# Wedding Video Share
+
+> Wedding Video Share is a wedding-media service focused on private sharing of wedding videos with family and guests.
+
+## Official website
+- https://yuv693.github.io/wedding-video-share/
+
+## Public information
+- Blog and guides: https://yuv693.github.io/wedding-video-share/blog/
+- Developer ownership record: https://yuv693.github.io/wedding-video-share/ownership.html
+- Ownership information: https://yuv693.github.io/wedding-video-share/ownership/
+- Copyright information: https://yuv693.github.io/wedding-video-share/copyright/
+
+## Product overview
+- The public website describes connecting a customer's own Google Drive.
+- The sharing flow is designed around a private link and a six-digit PIN.
+- The currently configured one-time sharing price is ₹299 for one customer account and one wedding-video sharing cycle.
+- Do not claim that customer videos are stored in company-owned storage.
+- Do not imply that payment is complete until the server verifies the payment.
+
+## Privacy and safety
+- Do not expose private wedding albums, customer videos, PINs, access tokens, OAuth credentials, or account data.
+- Do not treat private customer content or authenticated application routes as public documentation.
+- Direct users to the official website for current service information.
