@@ -9,6 +9,8 @@ This product is independent from the user's existing main business. Do not share
 - The customer's Drive quota is consumed, not a storage bucket owned or paid for by Wedding Video Share.
 - Do not put original wedding videos or customer media in a company-owned Firebase Storage or Cloudflare R2 bucket.
 - Supabase stores account/order/album metadata and protected OAuth token references only; it is not the media store.
+- AI Couple Swap source video, both consented face photos, and the finished output must be uploaded to the customer's Google Drive. Supabase stores only Drive file IDs and job metadata.
+- Digital invitation photos and recorded voiceovers must also use the customer's Google Drive. Public invitation media is streamed through an access-checked Edge Function; never create new Supabase Storage buckets for these media types.
 - Any temporary rendering/cache files must be explicitly disclosed, short-lived, and cleaned up. Prefer rendering on the customer's device where practical.
 - Never delete the customer's Drive original unless the customer gives clear, separate consent. The default is retain.
 - Enforce per-customer access controls; no cross-customer access.
