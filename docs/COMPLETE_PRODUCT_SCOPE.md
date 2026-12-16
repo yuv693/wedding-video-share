@@ -17,7 +17,7 @@ This product is independent from the user's existing main business. Do not share
 
 - One customer account = one wedding share cycle.
 - Maximum video size: 40 GB decimal, subject to the customer's available Drive quota.
-- ₹290 is charged only when the customer chooses to share.
+- ₹299 is charged only when the customer chooses to share.
 - Payment is considered complete only after server-side Razorpay webhook verification.
 - Guest access is private and protected by a six-digit PIN.
 - A share cycle locks only after the server verifies the full receiver transfer.
@@ -34,7 +34,7 @@ This product is independent from the user's existing main business. Do not share
 6. **Digital Invitations** — editable invitation templates, event details, RSVP/contact link, map/location link, and shareable invitation.
 7. **Private Family Albums** — owner-managed guest access, PIN/link protection, revoke/expiry controls, and download permissions.
 8. **Instagram Reels & Instagram Connection** — let a customer connect their own Instagram professional/creator account through the official Meta/Instagram authorization flow where eligible; show exactly which permissions are requested. From a finished wedding video, create vertical 9:16 Reel versions with editable trim, cover, caption, and export. Save the Reel file to the customer's device/Drive and provide a clear Instagram share/publish handoff. Direct in-app publishing is optional and only enabled if the account type, Meta API permissions, app review, and current platform rules allow it. Never ask for or store an Instagram password. Never auto-post without the customer's final preview and explicit confirmation. Include disconnect/revoke controls.
-9. **Admin & Billing** — separate product admin, plans, payment reconciliation, customer support tools, storage/quota visibility, and audit logs. No changes to existing ₹290 price without owner approval.
+9. **Admin & Billing** — separate product admin, plans, payment reconciliation, customer support tools, storage/quota visibility, and audit logs. No changes to existing ₹299 price without owner approval.
 
 ## Instagram Reel creation and sharing
 
