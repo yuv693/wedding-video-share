@@ -466,7 +466,7 @@ class _WeddingInvitationScreenState extends State<WeddingInvitationScreen>{
             : 'mp3';
         final musicPath = '${directory.path}/invitation-${stamp}-music.${musicExtension.isEmpty ? 'mp3' : musicExtension}';
         await File(musicPath).writeAsBytes(musicResponse.bodyBytes, flush: true);
-        audioTracks.add(VideoAudioTrack(path: musicPath, volume: voiceoverPath.isNotEmpty ? 0.22 : 0.85));
+        audioTracks.add(VideoAudioTrack(path: musicPath, volume: (voiceoverDriveFileId.isNotEmpty || legacyVoiceoverPath.isNotEmpty) ? 0.22 : 0.85));
       }
       if (audioTracks.isNotEmpty) {
         finalPath = '${directory.path}/invitation-${stamp}-final.mp4';
