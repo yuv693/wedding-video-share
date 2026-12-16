@@ -440,7 +440,18 @@ class _WeddingInvitationScreenState extends State<WeddingInvitationScreen>{
         if (await voiceFile.length() > 20 * 1024 * 1024) throw Exception('Voice message exceeds 20 MB.');
         audioTracks.add(VideoAudioTrack(path: voiceFile.path, volume: 1.0));
       } else if (legacyVoiceoverPath.isNotEmpty) {
-        throw Exception('This invitation has an older cloud voice recording. Please re-record it to save it in your Google Drive.');
+        final user = supabase.auth.currentUser;
+        if (user == null || !legacyVoiceoverPath.startsWith('${user.id}/')) {
+          throw Exception('The older voice recording is not linked to your account.');
+        }
+        final signedUrl = await supabase.storage.from('wedding-invitation-voiceovers').createSignedUrl(legacyVoiceoverPath, 3600);
+        final voiceResponse = await http.get(Uri.parse(signedUrl)).timeout(const Duration(seconds: 40));
+        if (voiceResponse.statusCode != 200 || voiceResponse.bodyBytes.length > 20 * 1024 * 1024) {
+          throw Exception('Could not restore the older voice message.');
+        }
+        final voiceFile = File('${directory.path}/invitation-${stamp}-legacy-voiceover.m4a');
+        await voiceFile.writeAsBytes(voiceResponse.bodyBytes, flush: true);
+        audioTracks.add(VideoAudioTrack(path: voiceFile.path, volume: 1.0));
       }
       final musicUrl = (details['music_url'] ?? '').toString().trim();
       if (musicUrl.isNotEmpty) {
@@ -675,8 +686,10 @@ class _WeddingInvitationScreenState extends State<WeddingInvitationScreen>{
     final optionalWording = TextEditingController(text: details['optional_religious_wording']?.toString() ?? '');
     final extraFunctions = TextEditingController(text: ((details['functions'] is List ? (details['functions'] as List).skip(1) : const []).whereType<Map>().map((e) => [e['name'],e['date_time'],e['venue'],e['address']].map((v) => v?.toString() ?? '').join(' | ')).join('\n')));
     final musicUrl = TextEditingController(text: details['music_url']?.toString() ?? '');
-    final voiceoverPath = TextEditingController(text: details['voiceover_drive_file_id']?.toString() ?? details['voiceover_path']?.toString() ?? '');
-    final photoUrl = TextEditingController(text: details['photo_drive_file_id']?.toString() ?? details['photo_url']?.toString() ?? '');
+    final legacyVoiceoverPath = details['voiceover_path']?.toString() ?? '';
+    final legacyPhotoUrl = details['photo_url']?.toString() ?? '';
+    final voiceoverPath = TextEditingController(text: details['voiceover_drive_file_id']?.toString() ?? '');
+    final photoUrl = TextEditingController(text: details['photo_drive_file_id']?.toString() ?? '');
     final referenceVideoUrl = TextEditingController(text: details['reference_video_url']?.toString() ?? '');
     final referenceVideoPath = TextEditingController(text: details['reference_video_path']?.toString() ?? '');
     String language = details['language']?.toString() ?? 'gu';
@@ -748,7 +761,7 @@ class _WeddingInvitationScreenState extends State<WeddingInvitationScreen>{
                 OutlinedButton.icon(onPressed: () => _chooseReferenceVideo(referenceVideoPath, () => refresh(() {})), icon: const Icon(Icons.video_library_outlined), label: const Text('Upload reference video (MP4 / MOV / WebM, max 50 MB)')),
                 TextField(controller: referenceVideoPath, decoration: const InputDecoration(labelText: 'Private uploaded reference video'), readOnly: true),
                 TextField(controller: musicUrl, decoration: const InputDecoration(labelText: 'Optional music URL (uploaded / licensed audio)'), keyboardType: TextInputType.url),
-                TextField(controller: voiceoverPath, readOnly: true, decoration: const InputDecoration(labelText: 'Recorded voice message (private cloud storage)')),
+                TextField(controller: voiceoverPath, readOnly: true, decoration: const InputDecoration(labelText: 'Recorded voice message (Google Drive file ID)')),
                 OutlinedButton.icon(onPressed: () => _chooseInvitationPhoto(row['project_id'].toString(), photoUrl, () => refresh(() {})), icon: const Icon(Icons.photo_library_outlined), label: const Text('Choose and upload couple photo')),
                 TextField(controller: photoUrl, decoration: const InputDecoration(labelText: 'Google Drive photo file ID'), readOnly: true),
                 SwitchListTile(
@@ -786,9 +799,9 @@ class _WeddingInvitationScreenState extends State<WeddingInvitationScreen>{
             'custom_message': message.text.trim(),
             'optional_religious_wording': optionalWording.text.trim(),
             'music_url': musicUrl.text.trim(),
-            'voiceover_path': '',
+            'voiceover_path': voiceoverPath.text.trim().isEmpty ? legacyVoiceoverPath : '',
             'voiceover_drive_file_id': voiceoverPath.text.trim(),
-            'photo_url': '',
+            'photo_url': photoUrl.text.trim().isEmpty ? legacyPhotoUrl : '',
             'photo_drive_file_id': photoUrl.text.trim(),
             'reference_video_url': reference,
             'reference_video_path': referenceVideoPath.text.trim(),
