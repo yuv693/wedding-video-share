@@ -7,6 +7,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:video_player/video_player.dart';
 import 'package:http/http.dart' as http;
 import '../services/backend.dart';
+import '../services/project_drive_media_service.dart';
 
 class WeddingAiCoupleSwapScreen extends StatefulWidget {
   const WeddingAiCoupleSwapScreen({super.key,required this.projectId,required this.projectTitle});
@@ -20,7 +21,7 @@ class _WeddingAiCoupleSwapScreenState extends State<WeddingAiCoupleSwapScreen>{
   bool _brideConsent=false,_groomConsent=false,_creditConsent=false,_busy=false;
   String? _jobId,_status,_error,_resultPath;
   String _message='Choose a licensed wedding video and clear face photos for both people.';
-  static const _bucket='wedding-ai-couple-swap';
+  final ProjectDriveMediaService _drive = ProjectDriveMediaService();
   Future<File?> _pick({required FileType type}) async{
     final result=await FilePicker.platform.pickFiles(type:type,allowMultiple:false);
     final path=result?.files.single.path;
@@ -42,10 +43,16 @@ class _WeddingAiCoupleSwapScreenState extends State<WeddingAiCoupleSwapScreen>{
   String _ext(File f,String fallback)=>f.path.contains('.')?f.path.split('.').last.toLowerCase():fallback;
   String _imageMime(File f){final e=_ext(f,'jpg');return e=='png'?'image/png':e=='webp'?'image/webp':'image/jpeg';}
   Future<String> _upload(File file,String prefix,String fallback,String mime) async{
-    final user=supabase.auth.currentUser;if(user==null)throw Exception('Please sign in again.');
-    final path='${user.id}/${widget.projectId}/${DateTime.now().microsecondsSinceEpoch}_$prefix.${_ext(file,fallback)}';
-    await supabase.storage.from(_bucket).upload(path,file,fileOptions:FileOptions(contentType:mime,upsert:false));
-    return path;
+    final result = await _drive.upload(
+      projectId: widget.projectId,
+      file: file,
+      filename: '${DateTime.now().microsecondsSinceEpoch}_$prefix.${_ext(file,fallback)}',
+      mimeType: mime,
+      mediaKind: prefix == 'template' ? 'video' : 'image',
+    );
+    final fileId = result['fileId']?.toString();
+    if (fileId == null || fileId.isEmpty) throw Exception('Google Drive did not confirm the uploaded file.');
+    return fileId;
   }
   Future<void> _submit() async{
     if(_video==null||_bride==null||_groom==null){setState(()=>_error='Select the wedding video and both face photos first.');return;}
@@ -53,14 +60,15 @@ class _WeddingAiCoupleSwapScreenState extends State<WeddingAiCoupleSwapScreen>{
     if(!_creditConsent){setState(()=>_error='Confirm that the external AI provider may charge credits for this video.');return;}
     setState(()=>_busy=true);_error=null;_status=null;
     try{
-      final paths=await Future.wait([
+      final editorProjectId = await _drive.editorProjectId(widget.projectId);
+      final fileIds=await Future.wait([
         _upload(_video!,'template','mp4','video/mp4'),
         _upload(_bride!,'bride','jpg',_imageMime(_bride!)),
         _upload(_groom!,'groom','jpg',_imageMime(_groom!)),
       ]);
       final response=await supabase.functions.invoke('wedding-ai-couple-swap',body:{
-        'action':'submit','projectId':widget.projectId,'templatePath':paths[0],
-        'brideImagePath':paths[1],'groomImagePath':paths[2],
+        'action':'submit','projectId':widget.projectId,'editorProjectId':editorProjectId,
+        'templateDriveFileId':fileIds[0],'brideDriveFileId':fileIds[1],'groomDriveFileId':fileIds[2],
         'brideConsent':_brideConsent,'groomConsent':_groomConsent,
       });
       final data=response.data is Map?Map<String,dynamic>.from(response.data):<String,dynamic>{};
@@ -79,11 +87,10 @@ class _WeddingAiCoupleSwapScreenState extends State<WeddingAiCoupleSwapScreen>{
       if(response.status<200||response.status>=300)throw Exception(data['error']??'Status check failed.');
       _status=data['status']?.toString()??'processing';
       if(_status=='ready'){
-        final url=data['videoUrl']?.toString();if(url==null||url.isEmpty)throw Exception('Result link is not ready yet.');
-        final res=await http.get(Uri.parse(url));if(res.statusCode!=200)throw Exception('Could not download the finished video.');
-        final dir=await getTemporaryDirectory();
-        final file=File('${dir.path}/wedding-couple-reel-$_jobId.mp4');
-        await file.writeAsBytes(res.bodyBytes,flush:true);_resultPath=file.path;
+        final driveFileId=data['resultDriveFileId']?.toString();
+        if(driveFileId==null||driveFileId.isEmpty)throw Exception('Google Drive result is not ready yet.');
+        final file=await _drive.download(projectId:widget.projectId,fileId:driveFileId,filename:'wedding-couple-reel-$_jobId.mp4');
+        _resultPath=file.path;
         _message='AI face replacement finished. Review the video before sharing.';
       }else if(_status=='needs_face_selection'){
         _message='AI detected multiple possible faces. This task needs face-selection support before it can continue.';
