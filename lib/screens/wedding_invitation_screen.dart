@@ -12,6 +12,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:flutter/material.dart';
 import 'package:share_plus/share_plus.dart';
 import '../services/backend.dart';
+import '../services/project_drive_media_service.dart';
 
 class WeddingInvitationScreen extends StatefulWidget {
   const WeddingInvitationScreen({super.key});
@@ -19,6 +20,7 @@ class WeddingInvitationScreen extends StatefulWidget {
   State<WeddingInvitationScreen> createState()=>_WeddingInvitationScreenState();
 }
 class _WeddingInvitationScreenState extends State<WeddingInvitationScreen>{
+  final ProjectDriveMediaService _drive = ProjectDriveMediaService();
   bool loading=true,saving=false;
   String? error;
   List<Map<String,dynamic>> projects=[],invitations=[];
@@ -35,7 +37,7 @@ class _WeddingInvitationScreenState extends State<WeddingInvitationScreen>{
     }catch(e){error='Could not load invitations: $e';}
     finally{if(mounted)setState(()=>loading=false);}
   }
-  Future<void> _chooseInvitationPhoto(TextEditingController controller, VoidCallback refresh) async {
+  Future<void> _chooseInvitationPhoto(String projectId, TextEditingController controller, VoidCallback refresh) async {
     try {
       final result = await FilePicker.platform.pickFiles(type: FileType.image, allowMultiple: false, withData: false);
       final path = result?.files.single.path;
@@ -50,13 +52,16 @@ class _WeddingInvitationScreenState extends State<WeddingInvitationScreen>{
       final user = supabase.auth.currentUser;
       if (user == null) throw Exception('Please sign in again.');
       if (await file.length() > 12 * 1024 * 1024) throw Exception('Invitation photo must be 12 MB or smaller.');
-      final storagePath = '${user.id}/${DateTime.now().microsecondsSinceEpoch}.${extension == 'jpeg' ? 'jpg' : extension}';
-      await supabase.storage.from('wedding-invitation-assets').upload(
-        storagePath,
-        file,
-        fileOptions: FileOptions(contentType: mime, upsert: true),
+      final uploaded = await _drive.upload(
+        projectId: projectId,
+        file: file,
+        filename: 'invitation-${DateTime.now().microsecondsSinceEpoch}.${extension == 'jpeg' ? 'jpg' : extension}',
+        mimeType: mime,
+        mediaKind: 'image',
       );
-      controller.text = supabase.storage.from('wedding-invitation-assets').getPublicUrl(storagePath);
+      final fileId = uploaded['fileId']?.toString();
+      if (fileId == null || fileId.isEmpty) throw Exception('Google Drive did not confirm the invitation photo.');
+      controller.text = fileId;
       refresh();
     } catch (e) {
       if (mounted) setState(() => error = 'Photo upload failed: $e');
@@ -364,8 +369,18 @@ class _WeddingInvitationScreenState extends State<WeddingInvitationScreen>{
       final details = row['event_details'] is Map
           ? Map<String, dynamic>.from(row['event_details'] as Map)
           : <String, dynamic>{};
+      final photoDriveFileId = (details['photo_drive_file_id'] ?? '').toString();
       final photoUrl = (details['photo_url'] ?? '').toString();
-      if (photoUrl.isNotEmpty) {
+      if (photoDriveFileId.isNotEmpty) {
+        final photoFile = await _drive.download(
+          projectId: row['project_id'].toString(),
+          fileId: photoDriveFileId,
+          filename: 'invitation-photo',
+        );
+        final codec = await ui.instantiateImageCodec(await photoFile.readAsBytes());
+        couplePhoto = (await codec.getNextFrame()).image;
+        codec.dispose();
+      } else if (photoUrl.startsWith('https://')) {
         final response = await http.get(Uri.parse(photoUrl)).timeout(const Duration(seconds: 25));
         if (response.statusCode != 200) throw Exception('Could not download the selected invitation photo.');
         final codec = await ui.instantiateImageCodec(response.bodyBytes);
@@ -414,22 +429,18 @@ class _WeddingInvitationScreenState extends State<WeddingInvitationScreen>{
 
       var finalPath = slideshowPath;
       final audioTracks = <VideoAudioTrack>[];
-      final voiceoverPath = (details['voiceover_path'] ?? '').toString().trim();
-      if (voiceoverPath.isNotEmpty) {
-        final user = supabase.auth.currentUser;
-        if (user == null || !voiceoverPath.startsWith('${user.id}/')) {
-          throw Exception('The invitation voice message is not linked to your account. Record it again.');
-        }
-        final signedUrl = await supabase.storage
-            .from('wedding-invitation-voiceovers')
-            .createSignedUrl(voiceoverPath, 3600);
-        final voiceResponse = await http.get(Uri.parse(signedUrl)).timeout(const Duration(seconds: 40));
-        if (voiceResponse.statusCode != 200 || voiceResponse.bodyBytes.length > 20 * 1024 * 1024) {
-          throw Exception('Could not download the saved voice message or it exceeds 20 MB.');
-        }
-        final voiceFile = File('${directory.path}/invitation-${stamp}-voiceover.m4a');
-        await voiceFile.writeAsBytes(voiceResponse.bodyBytes, flush: true);
+      final voiceoverDriveFileId = (details['voiceover_drive_file_id'] ?? '').toString().trim();
+      final legacyVoiceoverPath = (details['voiceover_path'] ?? '').toString().trim();
+      if (voiceoverDriveFileId.isNotEmpty) {
+        final voiceFile = await _drive.download(
+          projectId: row['project_id'].toString(),
+          fileId: voiceoverDriveFileId,
+          filename: 'invitation-${stamp}-voiceover.m4a',
+        );
+        if (await voiceFile.length() > 20 * 1024 * 1024) throw Exception('Voice message exceeds 20 MB.');
         audioTracks.add(VideoAudioTrack(path: voiceFile.path, volume: 1.0));
+      } else if (legacyVoiceoverPath.isNotEmpty) {
+        throw Exception('This invitation has an older cloud voice recording. Please re-record it to save it in your Google Drive.');
       }
       final musicUrl = (details['music_url'] ?? '').toString().trim();
       if (musicUrl.isNotEmpty) {
@@ -530,16 +541,17 @@ class _WeddingInvitationScreenState extends State<WeddingInvitationScreen>{
             await audioFile.delete();
             throw Exception('Voice recording must be 20 MB or smaller.');
           }
-          final user = supabase.auth.currentUser;
-          if (user == null) throw Exception('Please sign in again before saving your voice message.');
-          final storagePath = '${user.id}/${DateTime.now().microsecondsSinceEpoch}.m4a';
-          await supabase.storage.from('wedding-invitation-voiceovers').upload(
-            storagePath,
-            audioFile,
-            fileOptions: const FileOptions(contentType: 'audio/mp4', upsert: false),
+          final uploaded = await _drive.upload(
+            projectId: projectId,
+            file: audioFile,
+            filename: 'invitation-voice-${DateTime.now().microsecondsSinceEpoch}.m4a',
+            mimeType: 'audio/mp4',
+            mediaKind: 'audio',
           );
+          final fileId = uploaded['fileId']?.toString();
+          if (fileId == null || fileId.isEmpty) throw Exception('Google Drive did not confirm the voice recording.');
           await audioFile.delete();
-          refresh(() { recordingVoiceover = false; voiceoverPath = storagePath; });
+          refresh(() { recordingVoiceover = false; voiceoverPath = fileId; });
         } else {
           if (!await voiceRecorder.hasPermission()) throw Exception('Microphone permission was not granted.');
           final directory = await getApplicationDocumentsDirectory();
@@ -618,8 +630,8 @@ class _WeddingInvitationScreenState extends State<WeddingInvitationScreen>{
           label: Text(recordingVoiceover ? 'Stop voice recording' : 'Record your invitation voice'),
         ),
         if (voiceoverPath != null) const Text('Voice message uploaded securely • it will be mixed into the invitation video.'),
-        OutlinedButton.icon(onPressed:()=>_chooseInvitationPhoto(photoUrl,()=>refresh((){})),icon:const Icon(Icons.photo_library_outlined),label:const Text('Choose and upload couple photo')),
-        TextField(controller:photoUrl,decoration:const InputDecoration(labelText:'Uploaded invitation photo URL'),readOnly:true),
+        OutlinedButton.icon(onPressed:()=>_chooseInvitationPhoto(projectId,photoUrl,()=>refresh((){})),icon:const Icon(Icons.photo_library_outlined),label:const Text('Choose and upload couple photo')),
+        TextField(controller:photoUrl,decoration:const InputDecoration(labelText:'Google Drive photo file ID'),readOnly:true),
         SwitchListTile(value:rsvp,title:const Text('Enable RSVP field'),contentPadding:EdgeInsets.zero,onChanged:(v)=>refresh(()=>rsvp=v)),
       ]))),
       actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('Cancel')),FilledButton(onPressed: recordingVoiceover || generatingAiCopy ? null : () => Navigator.pop(ctx,true),child:const Text('Save draft'))],
@@ -638,7 +650,7 @@ class _WeddingInvitationScreenState extends State<WeddingInvitationScreen>{
       await supabase.from('digital_wedding_invitations').insert({
         'project_id':projectId,'owner_customer_id':user.id,'title':title.text.trim().isEmpty?'Wedding Invitation':title.text.trim(),
         'template_key':template,'rsvp_enabled':rsvp,
-        'event_details':{'presentation_style':presentationStyle,'community':community,'language':language,'family_hosts':hosts.text.trim(),'custom_message':message.text.trim(),'optional_religious_wording':optionalWording.text.trim(),'bride':bride.text.trim(),'groom':groom.text.trim(),'function_name':functionName.text.trim(),'date_time':date.text.trim(),'venue':venue.text.trim(),'address':address.text.trim(),'map_link':map.text.trim(),'rsvp_contact':contact.text.trim(),'functions':[{'name':functionName.text.trim(),'date_time':date.text.trim(),'venue':venue.text.trim(),'address':address.text.trim()},..._parseExtraFunctions(extraFunctions.text)],'music_url':musicUrl.text.trim(),'voiceover_path':voiceoverPath,'photo_url':photoUrl.text.trim(),'reference_video_url':reference,'reference_video_path':referenceVideoPath.text.trim()},
+        'event_details':{'presentation_style':presentationStyle,'community':community,'language':language,'family_hosts':hosts.text.trim(),'custom_message':message.text.trim(),'optional_religious_wording':optionalWording.text.trim(),'bride':bride.text.trim(),'groom':groom.text.trim(),'function_name':functionName.text.trim(),'date_time':date.text.trim(),'venue':venue.text.trim(),'address':address.text.trim(),'map_link':map.text.trim(),'rsvp_contact':contact.text.trim(),'functions':[{'name':functionName.text.trim(),'date_time':date.text.trim(),'venue':venue.text.trim(),'address':address.text.trim()},..._parseExtraFunctions(extraFunctions.text)],'music_url':musicUrl.text.trim(),'voiceover_path':'','voiceover_drive_file_id':voiceoverPath,'photo_url':'','photo_drive_file_id':photoUrl.text.trim(),'reference_video_url':reference,'reference_video_path':referenceVideoPath.text.trim()},
       });
       await load();
     }catch(e){if(mounted)setState(()=>error='Save failed: $e');}
@@ -663,8 +675,8 @@ class _WeddingInvitationScreenState extends State<WeddingInvitationScreen>{
     final optionalWording = TextEditingController(text: details['optional_religious_wording']?.toString() ?? '');
     final extraFunctions = TextEditingController(text: ((details['functions'] is List ? (details['functions'] as List).skip(1) : const []).whereType<Map>().map((e) => [e['name'],e['date_time'],e['venue'],e['address']].map((v) => v?.toString() ?? '').join(' | ')).join('\n')));
     final musicUrl = TextEditingController(text: details['music_url']?.toString() ?? '');
-    final voiceoverPath = TextEditingController(text: details['voiceover_path']?.toString() ?? '');
-    final photoUrl = TextEditingController(text: details['photo_url']?.toString() ?? '');
+    final voiceoverPath = TextEditingController(text: details['voiceover_drive_file_id']?.toString() ?? details['voiceover_path']?.toString() ?? '');
+    final photoUrl = TextEditingController(text: details['photo_drive_file_id']?.toString() ?? details['photo_url']?.toString() ?? '');
     final referenceVideoUrl = TextEditingController(text: details['reference_video_url']?.toString() ?? '');
     final referenceVideoPath = TextEditingController(text: details['reference_video_path']?.toString() ?? '');
     String language = details['language']?.toString() ?? 'gu';
@@ -737,8 +749,8 @@ class _WeddingInvitationScreenState extends State<WeddingInvitationScreen>{
                 TextField(controller: referenceVideoPath, decoration: const InputDecoration(labelText: 'Private uploaded reference video'), readOnly: true),
                 TextField(controller: musicUrl, decoration: const InputDecoration(labelText: 'Optional music URL (uploaded / licensed audio)'), keyboardType: TextInputType.url),
                 TextField(controller: voiceoverPath, readOnly: true, decoration: const InputDecoration(labelText: 'Recorded voice message (private cloud storage)')),
-                OutlinedButton.icon(onPressed: () => _chooseInvitationPhoto(photoUrl, () => refresh(() {})), icon: const Icon(Icons.photo_library_outlined), label: const Text('Choose and upload couple photo')),
-                TextField(controller: photoUrl, decoration: const InputDecoration(labelText: 'Uploaded invitation photo URL'), readOnly: true),
+                OutlinedButton.icon(onPressed: () => _chooseInvitationPhoto(row['project_id'].toString(), photoUrl, () => refresh(() {})), icon: const Icon(Icons.photo_library_outlined), label: const Text('Choose and upload couple photo')),
+                TextField(controller: photoUrl, decoration: const InputDecoration(labelText: 'Google Drive photo file ID'), readOnly: true),
                 SwitchListTile(
                   value: rsvp,
                   title: const Text('Enable RSVP (draft setting)'),
@@ -774,8 +786,10 @@ class _WeddingInvitationScreenState extends State<WeddingInvitationScreen>{
             'custom_message': message.text.trim(),
             'optional_religious_wording': optionalWording.text.trim(),
             'music_url': musicUrl.text.trim(),
-            'voiceover_path': voiceoverPath.text.trim(),
-            'photo_url': photoUrl.text.trim(),
+            'voiceover_path': '',
+            'voiceover_drive_file_id': voiceoverPath.text.trim(),
+            'photo_url': '',
+            'photo_drive_file_id': photoUrl.text.trim(),
             'reference_video_url': reference,
             'reference_video_path': referenceVideoPath.text.trim(),
             'bride': bride.text.trim(),
