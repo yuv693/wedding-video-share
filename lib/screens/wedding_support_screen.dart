@@ -52,7 +52,6 @@ class _WeddingSupportScreenState extends State<WeddingSupportScreen>{
     appBar:AppBar(title:const Text('Wedding Studio Support'),actions:[IconButton(onPressed:loading?null:load,icon:const Icon(Icons.refresh))]),
     floatingActionButton:FloatingActionButton.extended(onPressed:saving?null:createTicket,icon:const Icon(Icons.add),label:const Text('New request')),
     body:loading?const Center(child:CircularProgressIndicator()):ListView(padding:const EdgeInsets.all(16),children:[
-      const Chip(label:Text('Development Mode')),
       const Text('Send a support request and track the reply from the Wedding Studio team.'),
       if(error!=null)Padding(padding:const EdgeInsets.all(8),child:Text(error!,style:const TextStyle(color:Colors.red))),
       if(tickets.isEmpty)const Card(child:Padding(padding:EdgeInsets.all(18),child:Text('No support requests yet.'))),
