@@ -43,6 +43,14 @@ class ProjectDriveMediaService {
     required String mimeType,
     required String mediaKind,
   }) async {
+    final size = await file.length();
+    if (size < 1 || size > 40000000000) {
+      throw Exception('Media file is empty or exceeds the 40 GB Google Drive upload limit.');
+    }
+    if (!const {'video', 'audio', 'image'}.contains(mediaKind) ||
+        !mimeType.startsWith('$mediaKind/')) {
+      throw Exception('The selected media type is not supported for Google Drive upload.');
+    }
     final editorId = await editorProjectId(projectId);
     return _sync.uploadFile(
       editorProjectId: editorId,
