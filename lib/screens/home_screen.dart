@@ -937,7 +937,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   child: ListTile(
                     leading: const Icon(Icons.delete_sweep_outlined, color: burgundy),
                     title: const Text('Drive copy deleted'),
-                    subtitle: const Text('Your phone original remains untouched. This account’s one-video plan stays used.'),
+                    subtitle: const Text('Your phone original remains untouched. This wedding share cycle remains used.'),
                   ),
                 ),
               ],
