@@ -25,21 +25,6 @@ create policy "customers view own couple swap jobs"
 on public.wedding_ai_couple_swap_jobs for select to authenticated
 using (owner_customer_id = auth.uid() and app_private.owns_wedding_project(project_id));
 
-insert into storage.buckets (id,name,public,file_size_limit,allowed_mime_types)
-values ('wedding-ai-couple-swap','wedding-ai-couple-swap',false,209715200,
-  array['video/mp4','video/quicktime','image/jpeg','image/png','image/webp'])
-on conflict (id) do update set public=false,file_size_limit=209715200,
-  allowed_mime_types=excluded.allowed_mime_types;
 
-drop policy if exists "customers upload own couple swap media" on storage.objects;
-create policy "customers upload own couple swap media"
-on storage.objects for insert to authenticated
-with check (bucket_id='wedding-ai-couple-swap' and (storage.foldername(name))[1]=auth.uid()::text);
-drop policy if exists "customers read own couple swap media" on storage.objects;
-create policy "customers read own couple swap media"
-on storage.objects for select to authenticated
-using (bucket_id='wedding-ai-couple-swap' and (storage.foldername(name))[1]=auth.uid()::text);
-drop policy if exists "customers delete own couple swap media" on storage.objects;
-create policy "customers delete own couple swap media"
-on storage.objects for delete to authenticated
-using (bucket_id='wedding-ai-couple-swap' and (storage.foldername(name))[1]=auth.uid()::text);
+-- Media bytes are stored in the customer's own Google Drive via wedding-editor-media.
+-- No Supabase Storage bucket or object policies are created by this migration.
