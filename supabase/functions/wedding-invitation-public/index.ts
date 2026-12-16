@@ -65,7 +65,7 @@ async function renderInvitation(slug: string, received: boolean) {
   if (!validSlug(slug)) return new Response("Invitation not found", { status: 404 });
   const admin = adminClient();
   const { data: invitation, error } = await admin.from("digital_wedding_invitations")
-    .select("id,title,template_key,event_details,rsvp_enabled,published_at,public_slug")
+    .select("id,project_id,owner_customer_id,title,template_key,event_details,rsvp_enabled,published_at,public_slug")
     .eq("public_slug", slug).not("published_at", "is", null).maybeSingle();
   if (error || !invitation) return new Response("Invitation not found or unpublished.", {
     status: 404, headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" },
@@ -78,11 +78,17 @@ async function renderInvitation(slug: string, received: boolean) {
   const customMessage = escapeHtml(d.custom_message);
   const optionalWording = escapeHtml(d.optional_religious_wording);
   const musicUrl = typeof d.music_url === "string" && /^https:\/\//i.test(d.music_url) ? d.music_url : "";
-  const musicHtml = musicUrl ? `<section class="music"><p>Wedding music</p><audio controls preload="none" src="${escapeHtml(musicUrl)}"></audio></section>` : "";
-  const photoUrl = typeof d.photo_url === "string" &&
-    /^https:\/\/mnaswhizatnwfwmjmtvm\.supabase\.co\/storage\/v1\/object\/public\/wedding-invitation-assets\/[A-Za-z0-9_./-]+$/i.test(d.photo_url)
-    ? d.photo_url : "";
-  const photoHtml = photoUrl ? `<img class="hero-photo" src="${escapeHtml(photoUrl)}" alt="Wedding couple">` : "";
+  const voiceoverUrl = typeof d.voiceover_drive_file_id === "string" && d.voiceover_drive_file_id
+    ? publicUrl(slug) + "&media=voiceover" : "";
+  const musicHtml = [
+    musicUrl ? `<section class="music"><p>Wedding music</p><audio controls preload="none" src="${escapeHtml(musicUrl)}"></audio></section>` : "",
+    voiceoverUrl ? `<section class="music"><p>Personal voice message</p><audio controls preload="none" src="${escapeHtml(voiceoverUrl)}"></audio></section>` : "",
+  ].join("");
+  const photoDriveFileId = typeof d.photo_drive_file_id === "string" ? d.photo_drive_file_id : "";
+  const photoUrl = photoDriveFileId ? publicUrl(slug) + "&media=photo" : "";
+  const legacyPhotoUrl = typeof d.photo_url === "string" && /^https:\/\//i.test(d.photo_url) ? d.photo_url : "";
+  const photoHtml = photoUrl || legacyPhotoUrl
+    ? `<img class="hero-photo" src="${escapeHtml(photoUrl || legacyPhotoUrl)}" alt="Wedding couple">` : "";
   const localeText: Record<string, { together: string; rsvp: string; name: string; email: string; attend: string; yes: string; no: string; count: string; message: string; submit: string }> = {
     en: { together: "Together with their families", rsvp: "Will you be joining us?", name: "Your name", email: "Email (optional)", attend: "Will you attend?", yes: "Joyfully accept", no: "Regretfully decline", count: "Number of guests", message: "Message (optional)", submit: "Send RSVP" },
     gu: { together: "પરિવાર સાથે", rsvp: "શું તમે અમારી સાથે જોડાશો?", name: "તમારું નામ", email: "ઈમેલ (વૈકલ્પિક)", attend: "તમે હાજર રહેશો?", yes: "હા, આનંદથી", no: "માફ કરશો, આવી શકીશ નહીં", count: "મહેમાનોની સંખ્યા", message: "સંદેશ (વૈકલ્પિક)", submit: "જવાબ મોકલો" },
@@ -149,6 +155,68 @@ async function renderInvitation(slug: string, received: boolean) {
   return new Response(html, { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY", "Referrer-Policy": "no-referrer", "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src https:; media-src https:; form-action 'self'; base-uri 'none'; frame-ancestors 'none'" } });
 }
 
+async function driveContext(admin: any, owner: string) {
+  const clientId = Deno.env.get("GOOGLE_CLIENT_ID");
+  const clientSecret = Deno.env.get("GOOGLE_CLIENT_SECRET");
+  const encryptionKey = Deno.env.get("GOOGLE_TOKEN_ENCRYPTION_KEY");
+  if (!clientId || !clientSecret || !encryptionKey) throw new Error("GOOGLE_OAUTH_NOT_CONFIGURED");
+  const { data, error } = await admin.rpc("gdrive_connection_get", { p_customer_id: owner });
+  const row = Array.isArray(data) ? data[0] : null;
+  if (error || !row?.encrypted_refresh_token_hex) throw new Error("GOOGLE_DRIVE_NOT_CONNECTED");
+  const keyBytes = Uint8Array.from(atob(encryptionKey), c => c.charCodeAt(0));
+  if (keyBytes.length !== 32) throw new Error("GOOGLE_ENCRYPTION_KEY_INVALID");
+  const packed = Uint8Array.from((String(row.encrypted_refresh_token_hex).match(/.{1,2}/g) ?? []).map((x: string) => parseInt(x, 16)));
+  const key = await crypto.subtle.importKey("raw", keyBytes, { name: "AES-GCM" }, false, ["decrypt"]);
+  const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: packed.slice(0, 12) }, key, packed.slice(12));
+  const refresh = new TextDecoder().decode(plain);
+  const tokenResponse = await fetch("https://oauth2.googleapis.com/token", {
+    method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ client_id: clientId, client_secret: clientSecret, refresh_token: refresh, grant_type: "refresh_token" }),
+  });
+  const token = await tokenResponse.json();
+  if (!tokenResponse.ok || typeof token.access_token !== "string") throw new Error("GOOGLE_TOKEN_REFRESH_FAILED");
+  return { accessToken: token.access_token as string, email: String(row.google_account_email ?? "") };
+}
+
+async function renderInvitationMedia(slug: string, media: string) {
+  if (!validSlug(slug) || !["photo", "voiceover"].includes(media)) return new Response("Media not found", { status: 404 });
+  const admin = adminClient();
+  const { data: invitation, error } = await admin.from("digital_wedding_invitations")
+    .select("id,project_id,owner_customer_id,event_details")
+    .eq("public_slug", slug).not("published_at", "is", null).maybeSingle();
+  if (error || !invitation) return new Response("Media not found", { status: 404 });
+  const details = invitation.event_details ?? {};
+  const fileId = String(media === "photo" ? details.photo_drive_file_id ?? "" : details.voiceover_drive_file_id ?? "");
+  if (!/^[A-Za-z0-9_-]{10,}$/.test(fileId)) return new Response("Media not found", { status: 404 });
+  const expectedKind = media === "photo" ? "image" : "audio";
+  const { data: asset, error: assetError } = await admin.from("wedding_editor_media_assets")
+    .select("drive_file_id,mime_type,file_size_bytes,media_kind")
+    .eq("project_id", invitation.project_id).eq("owner_customer_id", invitation.owner_customer_id)
+    .eq("drive_file_id", fileId).eq("media_kind", expectedKind).is("deleted_at", null).maybeSingle();
+  const maxBytes = media === "photo" ? 12 * 1024 * 1024 : 20 * 1024 * 1024;
+  if (assetError || !asset || Number(asset.file_size_bytes) > maxBytes) return new Response("Media not found", { status: 404 });
+  const drive = await driveContext(admin, invitation.owner_customer_id);
+  const headers = new Headers({ Authorization: "Bearer " + drive.accessToken });
+  const metaResponse = await fetch("https://www.googleapis.com/drive/v3/files/" + encodeURIComponent(fileId) + "?fields=id,mimeType,size,trashed,owners(emailAddress)", { headers });
+  const meta = await metaResponse.json();
+  if (!metaResponse.ok || meta.trashed || String(meta.size) !== String(asset.file_size_bytes) ||
+      !Array.isArray(meta.owners) || !meta.owners.some((o: any) => String(o.emailAddress).toLowerCase() === drive.email.toLowerCase())) {
+    return new Response("Media not found", { status: 404 });
+  }
+  const response = await fetch("https://www.googleapis.com/drive/v3/files/" + encodeURIComponent(fileId) + "?alt=media", { headers });
+  if (!response.ok) return new Response("Media unavailable", { status: 502 });
+  const contentType = String(meta.mimeType ?? asset.mime_type);
+  if (media === "photo" && !contentType.startsWith("image/")) return new Response("Media not found", { status: 404 });
+  if (media === "voiceover" && !contentType.startsWith("audio/")) return new Response("Media not found", { status: 404 });
+  const outHeaders = new Headers({
+    "Content-Type": contentType, "Cache-Control": "private, no-store",
+    "Content-Disposition": "inline", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer",
+  });
+  const length = response.headers.get("Content-Length");
+  if (length) outHeaders.set("Content-Length", length);
+  return new Response(response.body, { status: 200, headers: outHeaders });
+}
+
 async function submitRsvp(req: Request, slug: string) {
   if (!validSlug(slug)) return new Response("Invitation not found", { status: 404 });
   const form = new URLSearchParams(await req.text());
@@ -181,6 +249,7 @@ Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   const url = new URL(req.url);
   const slug = url.searchParams.get("slug") ?? "";
+  if (req.method === "GET" && url.searchParams.has("media")) return await renderInvitationMedia(slug, url.searchParams.get("media") ?? "");
   if (req.method === "GET") return await renderInvitation(slug, url.searchParams.get("rsvp") === "received");
   if (req.method === "POST") {
     if ((req.headers.get("content-type") ?? "").includes("application/x-www-form-urlencoded")) {
