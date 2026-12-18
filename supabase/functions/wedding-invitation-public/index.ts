@@ -86,7 +86,9 @@ async function renderInvitation(slug: string, received: boolean) {
   ].join("");
   const photoDriveFileId = typeof d.photo_drive_file_id === "string" ? d.photo_drive_file_id : "";
   const photoUrl = photoDriveFileId ? publicUrl(slug) + "&media=photo" : "";
-  const legacyPhotoUrl = typeof d.photo_url === "string" && /^https:\/\//i.test(d.photo_url) ? d.photo_url : "";
+  const legacyPhotoUrl = typeof d.photo_url === "string" &&
+    /^https:\/\/mnaswhizatnwfwmjmtvm\.supabase\.co\/storage\/v1\/object\/public\/wedding-invitation-assets\/[A-Za-z0-9_./-]+$/i.test(d.photo_url)
+    ? d.photo_url : "";
   const photoHtml = photoUrl || legacyPhotoUrl
     ? `<img class="hero-photo" src="${escapeHtml(photoUrl || legacyPhotoUrl)}" alt="Wedding couple">` : "";
   const localeText: Record<string, { together: string; rsvp: string; name: string; email: string; attend: string; yes: string; no: string; count: string; message: string; submit: string }> = {
