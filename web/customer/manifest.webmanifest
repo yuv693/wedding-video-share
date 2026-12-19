@@ -1,0 +1,20 @@
+{
+  "id": "./",
+  "name": "Wedding Video Share",
+  "short_name": "Wedding Share",
+  "description": "Wedding Video Share customer app",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#fffaf6",
+  "theme_color": "#70243b",
+  "orientation": "any",
+  "icons": [
+    {
+      "src": "./icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

@@ -88,6 +88,7 @@ jobs:
           PY
 
       - name: Save generated Android project files to repository
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         run: |
           git add android pubspec.lock
           git add -f android/gradlew android/gradlew.bat android/gradle/wrapper/gradle-wrapper.jar

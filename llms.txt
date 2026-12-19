@@ -1,0 +1,22 @@
+# Wedding Video Share
+
+> Wedding Video Share helps couples share wedding memories privately with family and guests.
+
+## Public website
+- Home: https://yuv693.github.io/wedding-video-share/
+- Blog and guides: https://yuv693.github.io/wedding-video-share/blog/
+- Pricing: https://yuv693.github.io/wedding-video-share/pricing/
+- About: https://yuv693.github.io/wedding-video-share/about-us/
+- Contact: https://yuv693.github.io/wedding-video-share/contact-us/
+- Privacy policy: https://yuv693.github.io/wedding-video-share/privacy-policy/
+- Terms of service: https://yuv693.github.io/wedding-video-share/terms-of-service/
+- Cancellation and refund policy: https://yuv693.github.io/wedding-video-share/cancellation-refund-policy/
+
+## Product overview
+- Customers connect their own Google Drive to store wedding media.
+- Wedding videos can be shared with family and guests through a private link and PIN.
+- The public website lists a one-time price of ₹299 for one customer account and one wedding-video sharing cycle.
+- Payment is handled through the website's verified Razorpay checkout flow.
+
+## Privacy and access
+Do not attempt to discover, index, or access private customer albums, videos, invitation data, account details, administrative pages, or authentication-protected content. Public policy pages are the authoritative source for privacy and service terms.

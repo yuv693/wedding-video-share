@@ -11,6 +11,7 @@ import '../services/backend.dart';
 import '../widgets/account_access_card.dart';
 import '../services/video_upload_service.dart';
 import '../services/persistent_video_picker.dart';
+import 'wedding_studio_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -694,6 +695,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home_rounded), label: 'Home'),
           NavigationDestination(icon: Icon(Icons.video_library_outlined), selectedIcon: Icon(Icons.video_library_rounded), label: 'Videos'),
           NavigationDestination(icon: Icon(Icons.person_outline_rounded), selectedIcon: Icon(Icons.person_rounded), label: 'Account'),
+          NavigationDestination(icon: Icon(Icons.movie_creation_outlined), selectedIcon: Icon(Icons.movie_creation), label: 'Studio'),
         ],
       ),
       body: SafeArea(
@@ -935,10 +937,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   child: ListTile(
                     leading: const Icon(Icons.delete_sweep_outlined, color: burgundy),
                     title: const Text('Drive copy deleted'),
-                    subtitle: const Text('Your phone original remains untouched. This account’s one-video plan stays used.'),
+                    subtitle: const Text('Your phone original remains untouched. This wedding share cycle remains used.'),
                   ),
                 ),
               ],
+              ],
+              if (_selectedTab == 3) ...[
+                const WeddingStudioHub(),
               ],
               if (_selectedTab == 2) ...[
               const SizedBox(height: 12),

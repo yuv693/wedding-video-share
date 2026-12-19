@@ -6,10 +6,10 @@ permalink: /cancellation-refund-policy/
 
 **Effective date:** 5 November 2026
 
-Wedding Video Share charges **₹290** when a customer chooses to share an uploaded wedding video. Payment is processed by Razorpay.
+Wedding Video Share charges **₹299** when a customer chooses to share an uploaded wedding video. Payment is processed by Razorpay.
 
 ## Before payment
-Uploading a video does not itself trigger the ₹290 sharing charge. If you decide not to share the video, do not select the paid sharing option. You may manage or remove the Wedding Video Share copy in your own Google Drive.
+Uploading a video does not itself trigger the ₹299 sharing charge. If you decide not to share the video, do not select the paid sharing option. You may manage or remove the Wedding Video Share copy in your own Google Drive.
 
 ## Failed, duplicate or incorrect payments
 If your bank or payment app shows a debit but the app does not show a confirmed payment, do not pay again immediately. First allow time for the payment provider to update the transaction. If the amount remains debited and the order is not confirmed, contact support with the order reference and payment reference. Never send your UPI PIN, card PIN, password or OTP.

@@ -9,16 +9,16 @@ permalink: /terms-of-service/
 By creating an account or using Wedding Video Share, you agree to these terms.
 
 ## The service
-Wedding Video Share helps a customer upload one wedding video to the customer's own Google Drive and create a private link for guests to download it.
+Wedding Video Share helps a customer upload up to 10 wedding videos to the customer's own Google Drive and create one private link for guests to download them.
 
 ## One-video plan and payment
-- The plan price is **₹290** for one customer account and one wedding-video upload/share cycle.
-- One customer account may upload one video only. The customer can upload before paying; the ₹290 payment is requested when the customer chooses to share the uploaded video.
-- A private guest link and PIN are created only after Razorpay confirms the ₹290 payment through the server-side webhook.
-- The maximum supported video size is **40,000,000,000 bytes (40 GB decimal)**, subject to available Google Drive storage and service limits.
-- Before sharing, the customer must choose whether to consent to automatic deletion of the Wedding Video Share copy from their Google Drive after the server streams the full expected number of bytes and records completion. If the customer does not consent, or the stream is interrupted or cannot be verified, the Drive copy is kept. The original video on the phone is never deleted by the app.
-- The account's upload is locked after the service verifies that the full expected number of bytes was streamed by the server. This does not prove that the receiver's device saved the file to disk.
-- A new wedding video requires a new account and a new ₹290 payment.
+- The plan price is **₹299** for one customer account and one wedding share cycle covering up to 10 videos.
+- One customer account may upload up to 10 videos, each no larger than 40 GB. The customer can upload before paying; the ₹299 payment is requested when the customer chooses to share the uploaded videos.
+- A private guest link and PIN are created only after Razorpay confirms the ₹299 payment through the server-side webhook.
+- The maximum supported size per video is **40,000,000,000 bytes (40 GB decimal)**, subject to available Google Drive storage and service limits.
+- Before sharing, the customer must choose whether to consent to automatic deletion of each Wedding Video Share copy from their Google Drive after the server streams that video's full expected number of bytes and records completion. If the customer does not consent, or a transfer is interrupted or cannot be verified, that Drive copy is kept. The original videos on the phone are never deleted by the app.
+- Receiver transfers are tracked per video. The service verifies the number of bytes streamed by its server; this does not prove that the receiver's device saved each file to disk.
+- A new wedding share cycle requires a new account and a new ₹299 payment.
 - Payment is considered complete only after confirmation from the payment provider's server-side webhook. A success message shown by the phone alone is not proof of payment.
 
 For failed, duplicate or disputed payments and refund requests, see the [Cancellation & Refund Policy](/cancellation-refund-policy/).

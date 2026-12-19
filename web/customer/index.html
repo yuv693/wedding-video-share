@@ -1,0 +1,269 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex,nofollow">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="Wedding Video Share customer portal for mobile, tablet and desktop"><meta name="theme-color" content="#70243b"><meta name="application-name" content="Wedding Video Share"><link rel="manifest" href="./manifest.webmanifest"><link rel="icon" href="./icons/icon.svg" type="image/svg+xml">
+<title>Wedding Video Share · Customer Portal</title>
+<style>
+:root{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#30212a;background:#fffaf6;--wine:#70243b;--muted:#75666d;--line:#eadfe4}
+*{box-sizing:border-box}body{margin:0}header{background:#70243b;color:#fff;padding:24px max(20px,calc((100% - 1080px)/2))}header strong{font-family:Georgia,serif;font-size:24px}main{width:min(1080px,calc(100% - 32px));margin:34px auto}.panel{background:#fff;border:1px solid var(--line);border-radius:16px;padding:24px;margin:16px 0;box-shadow:0 8px 28px #70243b0b}.narrow{max-width:480px;margin:40px auto}h1,h2{color:var(--wine)}p{color:var(--muted);line-height:1.55}label{display:block;font-weight:650;margin:14px 0 6px}input{width:100%;padding:13px;border:1px solid #cdbbc3;border-radius:9px;font:inherit}button{border:0;border-radius:9px;background:var(--wine);color:#fff;font-weight:700;padding:13px 18px;cursor:pointer;margin-top:14px}button:disabled{opacity:.55;cursor:wait}.muted{color:var(--muted);font-size:14px}.status{margin-top:12px;white-space:pre-wrap;color:#8c2743}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px}.stat{background:#fff8fb;border:1px solid var(--line);padding:16px;border-radius:12px}.stat b{display:block;color:var(--wine);font-size:22px}.hidden{display:none}.toprow{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}table{width:100%;border-collapse:collapse;min-width:520px}td,th{text-align:left;padding:10px;border-bottom:1px solid var(--line);font-size:14px;overflow-wrap:anywhere}#videos{max-width:100%;overflow-x:auto}select,textarea{width:100%;padding:13px;border:1px solid #cdbbc3;border-radius:9px;font:inherit;background:#fff}textarea{resize:vertical}input[type=checkbox]{width:auto;min-height:18px}button,a{touch-action:manipulation}button{min-height:44px}footer{text-align:center;padding:30px;color:var(--muted);font-size:13px}@media(max-width:700px){header{padding:18px 16px}header strong{font-size:21px}main{width:calc(100% - 20px);margin:14px auto}.panel{padding:16px;margin:12px 0;border-radius:13px}.narrow{margin:18px auto}h1{font-size:24px}h2{font-size:19px}.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.stat{padding:12px;min-width:0}.stat b{font-size:18px}.toprow{align-items:flex-start}.toprow button{margin-left:auto}input,select,textarea{font-size:16px}button{width:100%;padding:13px 14px}#rsvpEnabled{width:auto}footer{padding:22px 12px}}@media(max-width:380px){.grid{grid-template-columns:1fr}.toprow{display:block}.toprow button{width:100%}}
+</style>
+<script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+</head>
+<body>
+<header><strong>Wedding Video Share</strong><div class="muted" style="color:#f3dfe7">Customer web portal · PC and mobile browser</div></header>
+<main>
+<section id="login" class="panel narrow">
+<h1>Recover your customer account</h1>
+<p>First, open Wedding Video Share on your Android phone and go to Account → Protect your account to add and verify your email. Then use that same verified email here. We will send a six-digit sign-in code to recover the same customer account.</p>
+<label for="email">Verified email address</label><input id="email" type="email" autocomplete="email" placeholder="you@example.com">
+<div id="codeWrap" class="hidden"><label for="code">Six-digit email code</label><input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="123456"></div>
+<button id="send">Send sign-in code</button><button id="verify" class="hidden">Verify and open account</button>
+<div id="loginStatus" class="status" role="status" aria-live="polite"></div>
+<p class="muted">For security, only an existing verified customer account can sign in.</p>
+</section>
+<section id="dashboard" class="hidden">
+<div class="toprow"><div><h1>Your wedding workspace</h1><p id="accountEmail"></p></div><button id="logout">Sign out</button></div>
+<div class="grid">
+<div class="stat"><span class="muted">Wedding order</span><b id="orderStatus">—</b></div>
+<div class="stat"><span class="muted">Payment status</span><b id="paymentStatus">—</b></div>
+<div class="stat"><span class="muted">Uploaded videos</span><b id="videoCount">0</b></div>
+</div>
+<div class="panel"><h2>Google Drive</h2><p class="muted">Connect the Google account where your wedding videos should be stored. Files remain in your Drive and use your storage quota.</p><button id="connectDrive">Connect Google Drive</button><div id="driveStatus" class="status" role="status" aria-live="polite"></div></div>
+<div class="panel"><h2>Upload wedding videos</h2><p class="muted">Files upload directly to your own connected Google Drive. Your Drive quota applies. Up to 10 video files per wedding order.</p><input id="videoFiles" type="file" accept="video/*" multiple><button id="uploadVideos">Upload selected videos</button><div id="uploadStatus" class="status" role="status" aria-live="polite"></div></div>
+<div class="panel"><h2>Wedding videos</h2><div id="videos">No upload records found.</div><button id="payShare">Pay ₹299 to enable private sharing</button><div id="paymentStatusWeb" class="status" role="status" aria-live="polite"></div><button id="createShare">Create private QR/share link</button><div id="shareResult" class="status" role="status" aria-live="polite"></div><p class="muted">The private link and six-digit PIN are shown once. Share the PIN separately.</p></div>
+<div class="panel"><h2>Digital wedding invitation</h2><p class="muted">Create a real invitation with a public link and optional RSVP. All invitation styles and fields are free.</p>
+<label for="bride">Bride name</label><input id="bride" placeholder="Bride name">
+<label for="groom">Groom name</label><input id="groom" placeholder="Groom name">
+<label for="eventDate">Wedding date</label><input id="eventDate" type="date">
+<label for="venue">Venue</label><input id="venue" placeholder="Venue name">
+<label for="address">Full address</label><input id="address" placeholder="Venue address">
+<label for="community">Invitation style / community</label><select id="community"><option value="traditional">Traditional Indian</option><option value="hindu">Hindu</option><option value="muslim">Muslim</option><option value="other">Other / Secular</option></select>
+<label for="language">Language</label><select id="language"><option value="en">English</option><option value="hi">Hindi</option><option value="gu">Gujarati</option><option value="ur">Urdu</option></select>
+<label for="inviteMessage">Message</label><textarea id="inviteMessage" rows="3" placeholder="We invite you to celebrate with us…"></textarea>
+<label><input id="rsvpEnabled" type="checkbox" checked style="width:auto"> Enable guest RSVP</label>
+<button id="saveInvitation">Create and publish invitation</button><div id="invitationStatus" class="status" role="status" aria-live="polite"></div>
+<div id="invitationList"></div></div>
+<div class="panel"><h2>Recent notifications</h2><div id="notifications">No notifications.</div></div>
+<div id="loadStatus" class="status" role="status" aria-live="polite"></div>
+</section>
+</main>
+<footer>Wedding Video Share · Your account data is loaded securely from the existing service.</footer>
+<script type="module">
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+const supabase = createClient('https://mnaswhizatnwfwmjmtvm.supabase.co','sb_publishable_BwuKkASTfQuapaf1vnIAig_6sR9AGpW');
+const $ = id => document.getElementById(id);
+let currentOrder = null;
+function status(id,message){$(id).textContent=message||''}
+function safe(value){return value==null?'—':String(value)}
+function showDashboard(user){$('login').classList.add('hidden');$('dashboard').classList.remove('hidden');$('accountEmail').textContent=user.email||'Signed-in customer';}
+function showLogin(){$('dashboard').classList.add('hidden');$('login').classList.remove('hidden');}
+async function loadAccount(user){
+ status('loadStatus','Loading your saved wedding account…');
+ try{
+  const {data:order,error:orderError}=await supabase.from('wedding_orders').select('id,payment_status,upload_locked,workflow_status').eq('customer_id',user.id).maybeSingle();
+  if(orderError)throw orderError;
+  currentOrder=order;await refreshDriveStatus();await loadInvitations(user);$('payShare').disabled=order?.payment_status==='paid';if(order?.payment_status==='paid')$('payShare').textContent='₹299 payment already verified';$('createShare').disabled=order?.payment_status!=='paid';
+  $('orderStatus').textContent=order?(order.workflow_status|| (order.upload_locked?'Completed':'Active')):'No order yet';
+  $('paymentStatus').textContent=order?safe(order.payment_status):'Not started';
+  let videos=[];
+  if(order){
+   const result=await supabase.from('wedding_videos').select('id,customer_id,original_filename,file_size_bytes,upload_status,created_at').eq('order_id',order.id).eq('customer_id',user.id).order('created_at',{ascending:false});
+   if(result.error)throw result.error;videos=result.data||[];
+  }
+  $('videoCount').textContent=String(videos.length);
+  if(!videos.length){$('videos').textContent='No uploaded video records found.';}
+  else{
+   const table=document.createElement('table');const head=document.createElement('tr');
+   ['File','Status','Size','Action'].forEach(v=>{const th=document.createElement('th');th.textContent=v;head.append(th)});
+   const thead=document.createElement('thead');thead.append(head);table.append(thead);
+   const tbody=document.createElement('tbody');
+   videos.forEach(v=>{const tr=document.createElement('tr');[v.original_filename,v.upload_status, v.file_size_bytes==null?'—':(Number(v.file_size_bytes)/1048576).toFixed(1)+' MB'].forEach(val=>{const td=document.createElement('td');td.textContent=safe(val);tr.append(td)});const action=document.createElement('td');if(v.upload_status==='uploaded'){const del=document.createElement('button');del.textContent='Delete Drive copy';del.addEventListener('click',async()=>{if(!window.confirm('Delete this file from your connected Google Drive? This cannot be undone.'))return;del.disabled=true;try{const {data,error}=await supabase.functions.invoke('google-drive-storage',{body:{action:'delete_video',videoId:v.id}});if(error||!data?.ok)throw new Error(data?.error||error?.message||'Delete failed');const {data:{user}}=await supabase.auth.getUser();if(user)await loadAccount(user)}catch(e){status('loadStatus','Delete failed: '+(e.message||e));del.disabled=false}});action.append(del)}tr.append(action);tbody.append(tr)});
+   table.append(tbody);$('videos').replaceChildren(table);
+  }
+  const n=await supabase.from('customer_notifications').select('title,message,created_at').eq('customer_id',user.id).order('created_at',{ascending:false}).limit(5);
+  if(n.error)throw n.error;
+  const list=document.createElement('ul');(n.data||[]).forEach(item=>{const li=document.createElement('li');const strong=document.createElement('strong');strong.textContent=safe(item.title);li.append(strong,document.createTextNode(' — '+safe(item.message)));list.append(li)});
+  $('notifications').replaceChildren(list);if(!(n.data||[]).length)$('notifications').textContent='No notifications.';
+  status('loadStatus','Account records loaded.');
+ }catch(e){status('loadStatus','Could not load account data. Check that your existing account is active and try again. '+(e.message||''));}
+}
+$('send').addEventListener('click',async()=>{
+ const email=$('email').value.trim().toLowerCase();if(!email){status('loginStatus','Enter your verified email address.');return}
+ $('send').disabled=true;status('loginStatus','Sending sign-in code…');
+ const {error}=await supabase.auth.signInWithOtp({email,options:{shouldCreateUser:false}});
+ $('send').disabled=false;
+ if(error){status('loginStatus',error.message);return}
+ $('codeWrap').classList.remove('hidden');$('verify').classList.remove('hidden');$('send').classList.add('hidden');status('loginStatus','Code sent. Check your email.');
+});
+$('verify').addEventListener('click',async()=>{
+ const email=$('email').value.trim().toLowerCase(),token=$('code').value.trim();
+ if(!/^\d{6}$/.test(token)){status('loginStatus','Enter the six-digit code.');return}
+ $('verify').disabled=true;status('loginStatus','Verifying…');
+ const {data,error}=await supabase.auth.verifyOtp({email,token,type:'email'});
+ $('verify').disabled=false;
+ if(error){status('loginStatus',error.message);return}
+ if(!data.user){status('loginStatus','Could not verify this account.');return}
+ showDashboard(data.user);await loadAccount(data.user);
+});
+
+
+async function loadInvitations(user){
+ const {data,error}=await supabase.from('digital_wedding_invitations').select('id,title,template_key,event_details,rsvp_enabled,published_at,public_slug,created_at').eq('owner_customer_id',user.id).order('created_at',{ascending:false}).limit(20);
+ if(error)throw error;
+ const host=$('invitationList');host.replaceChildren();
+ for(const inv of (data||[])){
+  const card=document.createElement('div');card.className='stat';card.style.marginTop='12px';
+  const title=document.createElement('strong');title.textContent=inv.title||'Wedding Invitation';card.append(title);
+  const details=inv.event_details||{};const p=document.createElement('p');p.textContent=[details.bride,details.groom,details.date_time,details.venue].filter(Boolean).join(' · ');card.append(p);
+  if(inv.published_at&&inv.public_slug){
+   const a=document.createElement('a');a.href='https://mnaswhizatnwfwmjmtvm.supabase.co/functions/v1/wedding-invitation-public?slug='+encodeURIComponent(inv.public_slug);a.target='_blank';a.rel='noopener noreferrer';a.textContent='Open public invitation';card.append(a);
+   const rsvp=document.createElement('button');rsvp.textContent='View RSVP responses';rsvp.addEventListener('click',async()=>{
+    const {data:rows,error:rsvpError}=await supabase.from('wedding_invitation_rsvps').select('guest_name,guest_email,attending,guest_count,message,created_at').eq('invitation_id',inv.id).order('created_at',{ascending:false});
+    if(rsvpError){status('invitationStatus','Could not load RSVP responses: '+rsvpError.message);return}
+    const out=rows.map(x=>x.guest_name+' · '+(x.attending?'Attending':'Not attending')+' · '+x.guest_count+' guest(s)'+(x.message?' · '+x.message:'')).join('\\n');
+    status('invitationStatus',out||'No RSVP responses yet.');
+   });card.append(document.createElement('br'),rsvp);
+  }else{
+   const pub=document.createElement('button');pub.textContent='Publish invitation';pub.addEventListener('click',async()=>{
+    pub.disabled=true;
+    try{const {data:result,error:publishError}=await supabase.functions.invoke('wedding-invitation-public',{body:{action:'publish',invitationId:inv.id,enableRsvp:inv.rsvp_enabled}});if(publishError||!result?.ok)throw new Error(result?.error||publishError?.message||'Publish failed');status('invitationStatus','Published: '+result.publicUrl);await loadInvitations(user)}catch(e){status('invitationStatus',e.message||String(e))}finally{pub.disabled=false}
+   });card.append(pub);
+  }
+  host.append(card);
+ }
+}
+$('saveInvitation').addEventListener('click',async()=>{
+ const user=(await supabase.auth.getUser()).data.user;if(!user){status('invitationStatus','Sign in again.');return}
+ const bride=$('bride').value.trim(),groom=$('groom').value.trim(),date=$('eventDate').value,venue=$('venue').value.trim(),address=$('address').value.trim();
+ if(!bride||!groom||!date||!venue){status('invitationStatus','Enter both names, wedding date and venue.');return}
+ $('saveInvitation').disabled=true;status('invitationStatus','Saving invitation…');
+ try{
+  const projectResult=await supabase.from('wedding_projects').insert({owner_customer_id:user.id,title:bride+' & '+groom,event_date:date,venue,status:'active',client_name:bride+' & '+groom}).select('id').single();
+  if(projectResult.error)throw projectResult.error;
+  const details={presentation_style:'traditional',community:$('community').value,language:$('language').value,family_hosts:'',custom_message:$('inviteMessage').value.trim(),optional_religious_wording:'',bride,groom,function_name:'Wedding',date_time:date,venue,address,map_link:'',rsvp_contact:'',functions:[{name:'Wedding',date_time:date,venue,address}],music_url:'',voiceover_path:null,photo_url:'',reference_video_url:'',reference_video_path:''};
+  const saved=await supabase.from('digital_wedding_invitations').insert({project_id:projectResult.data.id,owner_customer_id:user.id,title:bride+' & '+groom+' Wedding Invitation',template_key:$('community').value,rsvp_enabled:$('rsvpEnabled').checked,event_details:details}).select('id').single();
+  if(saved.error)throw saved.error;
+  const published=await supabase.functions.invoke('wedding-invitation-public',{body:{action:'publish',invitationId:saved.data.id,enableRsvp:$('rsvpEnabled').checked}});
+  if(published.error||!published.data?.ok)throw new Error(published.data?.error||published.error?.message||'Invitation saved, but publishing did not complete. Publish it from the list.');
+  status('invitationStatus','Invitation published: '+published.data.publicUrl);
+  await loadInvitations(user);
+ }catch(e){status('invitationStatus','Could not create invitation: '+(e.message||e))}
+ finally{$('saveInvitation').disabled=false}
+});
+
+async function uploadOne(file,orderId,index,total){
+ const {data:start,error:startError}=await supabase.functions.invoke('google-drive-storage',{body:{action:'start_upload',orderId,filename:file.name,sizeBytes:file.size,mimeType:file.type||'application/octet-stream'}});
+ if(startError||!start?.ok)throw new Error(start?.error||startError?.message||'Could not start Google Drive upload');
+ const chunkSize=start.chunkSizeBytes||8388608;let offset=0;let fileId=null;
+ while(offset<file.size){
+  const end=Math.min(offset+chunkSize,file.size),chunk=file.slice(offset,end);
+  const response=await fetch(start.uploadUrl,{method:'PUT',headers:{'Content-Range':`bytes ${offset}-${end-1}/${file.size}`},body:chunk});
+  if(response.status===308){offset=end;$('uploadStatus').textContent=`Uploading ${index+1}/${total}: ${file.name} · ${Math.round(offset/file.size*100)}%`;continue}
+  if(!response.ok)throw new Error('Google Drive upload failed (HTTP '+response.status+').');
+  const meta=await response.json();fileId=meta.id;offset=end;
+ }
+ if(!fileId)throw new Error('Google Drive did not confirm the uploaded file.');
+ const {data:done,error:doneError}=await supabase.functions.invoke('google-drive-storage',{body:{action:'finalize_upload',orderId,fileId}});
+ if(doneError||!done?.ok)throw new Error(done?.error||doneError?.message||'Could not verify the uploaded video');
+}
+
+$('connectDrive').addEventListener('click',async()=>{
+ $('connectDrive').disabled=true;status('driveStatus','Preparing secure Google authorization…');
+ try{
+  const {data,error}=await supabase.functions.invoke('google-drive-oauth',{body:{action:'start'}});
+  if(error||!data?.ok||!data.authorizationUrl)throw new Error(data?.error||error?.message||'Google Drive connection is not configured.');
+  window.open(data.authorizationUrl,'_blank','noopener,noreferrer');
+  status('driveStatus','Google authorization opened in a new tab. Complete permission, return here and refresh the Drive status.');
+ }catch(e){status('driveStatus','Could not connect Google Drive: '+(e.message||e));}
+ finally{$('connectDrive').disabled=false}
+});
+async function refreshDriveStatus(){
+ try{
+  const {data,error}=await supabase.functions.invoke('google-drive-storage',{body:{action:'quota'}});
+  if(error||!data?.ok){status('driveStatus','Google Drive is not connected yet.');return}
+  status('driveStatus','Connected: '+data.email+' · Available: '+(data.availableBytes==null?'Quota not reported':(data.availableBytes/1073741824).toFixed(2)+' GB'));
+ }catch(_){status('driveStatus','Google Drive status is unavailable.')}
+}
+
+$('uploadVideos').addEventListener('click',async()=>{
+ if(!currentOrder){status('uploadStatus','A wedding order is not available on this account yet.');return}
+ const files=Array.from($('videoFiles').files||[]);
+ if(!files.length){status('uploadStatus','Choose at least one video first.');return}
+ $('uploadVideos').disabled=true;
+ try{
+  const {data:quota,error}=await supabase.functions.invoke('google-drive-storage',{body:{action:'quota'}});
+  if(error||!quota?.ok)throw new Error(quota?.error||error?.message||'Connect Google Drive before uploading.');
+  status('uploadStatus','Connected Google Drive: '+quota.email);
+  for(let i=0;i<files.length;i++)await uploadOne(files[i],currentOrder.id,i,files.length);
+  status('uploadStatus','All selected videos uploaded and verified in your Google Drive.');
+  $('videoFiles').value='';const {data:{user}}=await supabase.auth.getUser();if(user)await loadAccount(user);
+ }catch(e){status('uploadStatus','Upload stopped: '+(e.message||e));}
+ finally{$('uploadVideos').disabled=false}
+});
+
+$('payShare').addEventListener('click',async()=>{
+ if(!currentOrder){status('paymentStatusWeb','No wedding order found.');return}
+ if(Number($('videoCount').textContent)<1){status('paymentStatusWeb','Upload and verify at least one video before paying.');return}
+ $('payShare').disabled=true;status('paymentStatusWeb','Preparing secure Razorpay checkout…');
+ try{
+  const {data:order,error}=await supabase.functions.invoke('razorpay-payments',{body:{action:'create_order'}});
+  if(error||!order?.ok)throw new Error(order?.note||order?.error||error?.message||'Razorpay checkout is not available.');
+  await new Promise((resolve,reject)=>{
+   const checkout=new window.Razorpay({
+    key:order.keyId,amount:order.amountPaise,currency:order.currency,name:order.name,description:order.description,
+    order_id:order.razorpayOrderId,
+    handler:async response=>{
+     try{
+      const {data:verified,error:verifyError}=await supabase.functions.invoke('razorpay-payments',{body:{
+       action:'verify_payment',razorpayOrderId:response.razorpay_order_id,razorpayPaymentId:response.razorpay_payment_id,razorpaySignature:response.razorpay_signature
+      }});
+      if(verifyError||!verified?.verified||!verified?.approved)throw new Error(verified?.error||verifyError?.message||'Server payment verification is pending. Do not pay again; refresh shortly.');
+      $('paymentStatus').textContent='paid';status('paymentStatusWeb','₹299 payment verified by the server. Private sharing is enabled.');$('payShare').disabled=true;$('payShare').textContent='₹299 payment already verified';$('createShare').disabled=false;
+      resolve(true);
+     }catch(e){reject(e)}
+    },
+    modal:{ondismiss:()=>reject(new Error('Checkout closed before payment confirmation.'))},
+    theme:{color:'#70243b'}
+   });
+   checkout.on('payment.failed',event=>reject(new Error(event.error?.description||'Payment failed.')));
+   checkout.open();
+  });
+ }catch(e){status('paymentStatusWeb',e.message||String(e))}
+ finally{$('payShare').disabled=$('paymentStatus').textContent==='paid'}
+});
+
+$('createShare').addEventListener('click',async()=>{
+ if(!currentOrder){status('shareResult','No wedding order found.');return}
+ $('createShare').disabled=true;status('shareResult','Creating secure share link…');
+ try{
+  const {data,error}=await supabase.functions.invoke('wedding-share',{body:{action:'create_share',orderId:currentOrder.id}});
+  if(error||!data?.ok)throw new Error(data?.error||error?.message||'Could not create share link');
+  const link=document.createElement('a');link.href=data.shareUrl;link.textContent=data.shareUrl;link.target='_blank';link.rel='noopener noreferrer';
+  const pin=document.createElement('strong');pin.textContent='Download PIN: '+data.downloadPin;
+  $('shareResult').replaceChildren(link,document.createElement('br'),pin);
+ }catch(e){status('shareResult','Share link not created: '+(e.message||e));}
+ finally{$('createShare').disabled=false}
+});
+
+$('logout').addEventListener('click',async()=>{await supabase.auth.signOut();showLogin();});
+supabase.auth.onAuthStateChange((_event,session)=>{if(session?.user){showDashboard(session.user);loadAccount(session.user)}else showLogin()});
+const {data:{session}}=await supabase.auth.getSession();if(session?.user){showDashboard(session.user);await loadAccount(session.user)}
+let installPrompt=null;
+const installButton=document.getElementById('installApp');
+window.addEventListener('beforeinstallprompt',event=>{
+ event.preventDefault();installPrompt=event;installButton.classList.remove('hidden');
+});
+installButton.addEventListener('click',async()=>{
+ if(!installPrompt){status('loginStatus','Browser menu se “Install app” ya “Add to Home Screen” select karein.');return}
+ installPrompt.prompt();await installPrompt.userChoice;installPrompt=null;installButton.classList.add('hidden');
+});
+window.addEventListener('appinstalled',()=>{installButton.classList.add('hidden');installPrompt=null});
+if('serviceWorker' in navigator && location.protocol==='https:'){
+ window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
+}
+</script>
+</body>
+</html>

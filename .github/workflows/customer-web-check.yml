@@ -1,0 +1,47 @@
+name: Customer Web Portal Check
+
+on:
+  push:
+    branches:
+      - feature/unified-wedding-share-free-modules
+    paths:
+      - "web/customer/**"
+      - ".github/workflows/customer-web-check.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate-customer-portal:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Extract and syntax-check browser module
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          html = Path("web/customer/index.html").read_text()
+          scripts = re.findall(r'<script type="module">(.*?)</script>', html, re.S)
+          assert len(scripts) == 1, f"Expected one inline module, found {len(scripts)}"
+          Path("/tmp/customer-portal.mjs").write_text(scripts[0])
+          required = ["signInWithOtp", "verifyOtp", "google-drive-storage", "wedding-share", "razorpay-payments", "wedding-invitation-public"]
+          missing = [x for x in required if x not in html]
+          assert not missing, f"Missing portal integration(s): {missing}"
+          print("Customer portal markup and required integrations found.")
+          PY
+          node --check /tmp/customer-portal.mjs
+      - name: Check payment and customer scoping guards
+        run: |
+          grep -q "eq('customer_id',user.id)" web/customer/index.html
+          grep -q "amountPaise" web/customer/index.html
+          grep -q "verify_payment" web/customer/index.html
+          grep -q "action:'create_share'" web/customer/index.html
+          echo "Customer scoping and server verification calls are present."
