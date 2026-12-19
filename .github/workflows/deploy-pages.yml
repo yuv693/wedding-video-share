@@ -1,4 +1,4 @@
-name: Deploy Wedding Video Share website to GitHub Pages
+name: Deploy Wedding Video Share website and PC web app to GitHub Pages
 
 on:
   push:
@@ -24,12 +24,27 @@ jobs:
         uses: actions/configure-pages@v5
         with:
           enablement: true
-      - name: Build site
+      - name: Build existing website
         uses: actions/jekyll-build-pages@v1
         with:
           source: ./
           destination: ./_site
-      - name: Upload artifact
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Prepare Flutter Web platform
+        run: flutter create --platforms=web .
+      - name: Build PC web app
+        run: |
+          flutter pub get
+          flutter build web --release --base-href /wedding-video-share/app/
+      - name: Add PC app under separate /app path
+        run: |
+          mkdir -p _site/app
+          cp -a build/web/. _site/app/
+      - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:
           path: ./_site
