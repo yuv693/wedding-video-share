@@ -172,6 +172,48 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     }
   }
 
+  Future<void> _logout() async {
+    final user = supabase.auth.currentUser;
+    final recoveryEmail = user?.emailConfirmedAt != null ? user?.email : null;
+    final canRecover = recoveryEmail != null && recoveryEmail.isNotEmpty;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Log out?'),
+        content: Text(
+          canRecover
+              ? 'You can sign in again using your verified recovery email ($recoveryEmail). Your wedding data remains saved in your account.'
+              : 'Your recovery email is not verified. If you log out, you may not be able to access this anonymous customer account again on this device. Please verify a recovery email first if you need to keep access. Do you still want to log out?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            style: FilledButton.styleFrom(backgroundColor: Colors.red.shade700),
+            child: const Text('Log out'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    try {
+      await supabase.auth.signOut();
+      if (mounted) {
+        setState(() {
+          _selectedTab = 0;
+          _status = null;
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() => _status = 'Could not log out. Please try again: $e');
+      }
+    }
+  }
+
   Future<void> _refresh() async {
     if (_refreshing || !mounted) return;
     _refreshing = true;
@@ -943,6 +985,20 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               if (_selectedTab == 2) ...[
               const SizedBox(height: 12),
               AccountAccessCard(onLinked: _refresh),
+              const SizedBox(height: 14),
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  onPressed: _busy || _uploading ? null : _logout,
+                  icon: const Icon(Icons.logout_rounded),
+                  label: const Text('Log out'),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: Colors.red.shade700,
+                    side: BorderSide(color: Colors.red.shade300),
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                  ),
+                ),
+              ),
               if (_order?['upload_locked'] == true) ...[
                 const SizedBox(height: 12),
                 Card(
