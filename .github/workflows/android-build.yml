@@ -2,7 +2,7 @@ name: Android build
 
 on:
   push:
-    branches: [main]
+    branches: [main, full-customer-modules-2026-12-19]
   pull_request:
     branches: [main]
   workflow_dispatch:
