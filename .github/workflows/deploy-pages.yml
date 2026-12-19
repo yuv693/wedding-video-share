@@ -40,6 +40,17 @@ jobs:
         run: |
           flutter pub get
           flutter build web --release --base-href /wedding-video-share/app/
+      - name: Apply existing Wedding Video Share logo to PC web app
+        run: |
+          cp assets/wedding_logo.svg build/web/wedding_logo.svg
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("build/web/index.html")
+          s = p.read_text()
+          s = s.replace('<link rel="icon" type="image/png" href="favicon.png"/>', '<link rel="icon" type="image/svg+xml" href="wedding_logo.svg"/>')
+          s = s.replace('<link rel="apple-touch-icon" href="icons/Icon-192.png">', '<link rel="apple-touch-icon" href="wedding_logo.svg">')
+          p.write_text(s)
+          PY
       - name: Add PC app under separate /app path
         run: |
           sudo mkdir -p _site/app
