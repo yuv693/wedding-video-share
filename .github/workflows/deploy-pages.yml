@@ -42,8 +42,9 @@ jobs:
           flutter build web --release --base-href /wedding-video-share/app/
       - name: Add PC app under separate /app path
         run: |
-          mkdir -p _site/app
-          cp -a build/web/. _site/app/
+          sudo mkdir -p _site/app
+          sudo cp -a build/web/. _site/app/
+          sudo chown -R "$(id -u):$(id -g)" _site
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:
