@@ -50,6 +50,17 @@ jobs:
           s = s.replace('<link rel="icon" type="image/png" href="favicon.png"/>', '<link rel="icon" type="image/svg+xml" href="wedding_logo.svg"/>')
           s = s.replace('<link rel="apple-touch-icon" href="icons/Icon-192.png">', '<link rel="apple-touch-icon" href="wedding_logo.svg">')
           p.write_text(s)
+          manifest = Path("build/web/manifest.json")
+          if manifest.exists():
+              import json
+              data = json.loads(manifest.read_text())
+              data["icons"] = [{
+                  "src": "wedding_logo.svg",
+                  "sizes": "any",
+                  "type": "image/svg+xml",
+                  "purpose": "any maskable"
+              }]
+              manifest.write_text(json.dumps(data, indent=2))
           PY
       - name: Add PC app under separate /app path
         run: |
