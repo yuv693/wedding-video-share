@@ -1,0 +1,2 @@
+-- Deprecated: invitation media is now stored in the customer's own Google Drive.
+-- Retained as a no-op migration so existing migration histories remain stable.
