@@ -1,0 +1,1 @@
+-- QR media share schema and PIN security are recorded in the 20261130094501–20261130094953 migrations.\n-- This placeholder is intentionally empty; the later Drive-folder validation migration\n-- adds the final ownership check without reintroducing the retired private-schema draft.\n
