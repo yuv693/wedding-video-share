@@ -138,7 +138,13 @@ export default {
     singleReader = upstream.body.getReader();
   }
 
-  let transferred=0, finished=false, readerIndex=0;
+  let transferred=0, finished=false, readerIndex=0, lastProgressBytes=0, lastProgressAt=Date.now();
+  const reportProgress=async(force=false)=>{
+    const now=Date.now();
+    if(!force && transferred-lastProgressBytes<5*1024*1024 && now-lastProgressAt<1500)return;
+    lastProgressBytes=transferred; lastProgressAt=now;
+    await control(env,{action:"worker_progress",downloadId:session.downloadId,shareLinkId:session.shareLinkId,bytesTransferred:transferred}).catch(()=>{});
+  };
   const finish=async(completed)=>{
     if(finished)return; finished=true;
     const result=await control(env,{action:"worker_complete",downloadId:session.downloadId,shareLinkId:session.shareLinkId,bytesTransferred:transferred,completed});
@@ -161,6 +167,7 @@ export default {
           }
           transferred+=part.value.byteLength;
           if(transferred>expected){await finish(false).catch(()=>{});controller.error(new Error("More bytes than expected."));return;}
+          await reportProgress();
           controller.enqueue(part.value);
           return;
         }
