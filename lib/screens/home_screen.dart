@@ -35,6 +35,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   Map<String, dynamic>? _order, _quota;
   List<Map<String, dynamic>> _videos = [];
   List<Map<String, dynamic>> _notifications = [];
+  List<Map<String, dynamic>> _downloadActivity = [];
+  bool? _shareLinkActive;
   List<PersistentVideo> _pendingUploads = [];
 
   int get _activeVideoCount => _videos.where((v) => v['upload_status'] != 'deleted' && v['deleted_at'] == null).length;
@@ -222,6 +224,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       await _loadOrder();
       await _loadQuota();
       await _loadNotifications();
+      await _loadDownloadActivity();
     } finally {
       _refreshing = false;
     }
@@ -278,6 +281,82 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     } catch (e) {
       if (mounted) setState(() => _status = 'Google Drive check failed. Please reconnect Google Drive.');
     }
+  }
+
+  Future<void> _loadDownloadActivity() async {
+    final orderId = _order?['id']?.toString();
+    if (orderId == null || _order?['payment_status'] != 'paid') {
+      if (mounted) setState(() { _downloadActivity = []; _shareLinkActive = null; });
+      return;
+    }
+    try {
+      final response = await supabase.functions.invoke('wedding-share', body: {
+        'action': 'get_download_activity',
+        'orderId': orderId,
+      });
+      final data = _map(response.data);
+      if (response.status != 200 || data['ok'] != true) return;
+      if (!mounted) return;
+      setState(() {
+        _shareLinkActive = data['shareActive'] == true;
+        _downloadActivity = (data['downloads'] as List? ?? []).map((row) => _map(row)).toList();
+      });
+    } catch (_) {
+      // Activity is informational; a temporary network error must not block sharing.
+    }
+  }
+
+  Widget _downloadActivityPanel(Color burgundy) {
+    final active = _downloadActivity.where((d) => d['status'] == 'downloading').toList();
+    final completed = _downloadActivity.where((d) => d['status'] == 'completed').toList();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Divider(height: 24),
+        const Text('Guest download activity', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+        const SizedBox(height: 4),
+        Text(
+          _shareLinkActive == false
+              ? 'Link blocked: all videos included in this share have completed transfer.'
+              : 'Completed ${completed.length} recent transfer(s) · ${active.length} currently downloading',
+          style: const TextStyle(color: Colors.black54, fontSize: 12),
+        ),
+        if (_downloadActivity.isEmpty)
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 10),
+            child: Text('No guest downloads yet. Activity will appear here when a guest starts downloading.'),
+          )
+        else
+          ..._downloadActivity.map((d) {
+            final expected = (d['bytesExpected'] as num?)?.toDouble() ?? 0;
+            final transferred = (d['bytesTransferred'] as num?)?.toDouble() ?? 0;
+            final progress = expected <= 0 ? 0.0 : (transferred / expected).clamp(0.0, 1.0);
+            final status = d['status']?.toString() ?? 'unknown';
+            final label = status == 'completed' ? 'Completed' : status == 'downloading' ? 'Downloading' : status == 'interrupted' ? 'Interrupted' : status;
+            return Padding(
+              padding: const EdgeInsets.symmetric(vertical: 7),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Row(children: [
+                  Expanded(child: Text(d['filename']?.toString() ?? 'Wedding video', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600))),
+                  Text(label, style: TextStyle(fontSize: 12, color: status == 'completed' ? Colors.green.shade700 : burgundy)),
+                ]),
+                const SizedBox(height: 5),
+                LinearProgressIndicator(value: status == 'completed' ? 1 : progress),
+                const SizedBox(height: 3),
+                Text('${(progress * 100).toStringAsFixed(0)}% · ${(transferred / (1024 * 1024)).toStringAsFixed(1)} / ${(expected / (1024 * 1024)).toStringAsFixed(1)} MB', style: const TextStyle(fontSize: 11, color: Colors.black54)),
+              ]),
+            );
+          }),
+        Align(
+          alignment: Alignment.centerRight,
+          child: TextButton.icon(
+            onPressed: _loadDownloadActivity,
+            icon: const Icon(Icons.refresh, size: 16),
+            label: const Text('Refresh activity'),
+          ),
+        ),
+      ],
+    );
   }
 
   Future<void> _loadNotifications() async {
@@ -881,26 +960,18 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     const Text('A private link, ready to send.', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
                     const SizedBox(height: 8),
-                    const Text("Pay ₹299 to unlock private sharing. After the receiver's full video transfer is verified by our server, the Google Drive copy will be automatically deleted if you confirm below. Your phone original is never deleted."),
+                    const Text('Pay ₹299 to unlock private sharing. The link will automatically block only after every video included in it has completed transfer. Your original Google Drive videos will remain untouched.'),
                     const SizedBox(height: 12),
-                    CheckboxListTile(
-                      contentPadding: EdgeInsets.zero,
-                      value: _autoDeleteConsent,
-                      onChanged: _busy || _uploading ? null : (value) => unawaited(_updateAutoDeleteConsent(value == true)),
-                      controlAffinity: ListTileControlAffinity.leading,
-                      title: const Text('I agree: automatically delete each Google Drive video after its full receiver download is verified.'),
-                      subtitle: const Text('Only the Google Drive copy is deleted. The original on your phone is not touched. If the download is interrupted or cannot be verified, the Drive copy is kept.'),
-                    ),
                     if (!paid)
                       FilledButton.icon(
-                        onPressed: _busy || _uploading || !_autoDeleteConsent ? null : _startPayment,
+                        onPressed: _busy || _uploading ? null : _startPayment,
                         icon: const Icon(Icons.lock_outline_rounded),
                         label: const Text('Pay ₹299 securely with Razorpay'),
                         style: FilledButton.styleFrom(backgroundColor: burgundy),
                       )
                     else
                       OutlinedButton.icon(
-                        onPressed: _busy || _uploading || !_autoDeleteConsent ? null : _makeShareLink,
+                        onPressed: _busy || _uploading ? null : _makeShareLink,
                         icon: const Icon(Icons.link),
                         label: const Text('Create / refresh private link'),
                       ),
@@ -908,7 +979,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     SizedBox(
                       width: double.infinity,
                       child: FilledButton.icon(
-                        onPressed: _busy || _uploading || !_autoDeleteConsent ? null : _createAndShareGuestLink,
+                        onPressed: _busy || _uploading ? null : _createAndShareGuestLink,
                         icon: const Icon(Icons.share_rounded),
                         label: const Text('Share link on WhatsApp / other apps'),
                         style: FilledButton.styleFrom(backgroundColor: burgundy),
@@ -956,6 +1027,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                         label: const Text('Copy guest link'),
                       ),
                     ],
+                    const SizedBox(height: 14),
+                    _downloadActivityPanel(burgundy),
                     const SizedBox(height: 14),
                     OutlinedButton.icon(
                       onPressed: _busy || _uploading ? null : _deleteDriveCopy,
