@@ -141,7 +141,7 @@ export default {
   let transferred=0, finished=false, readerIndex=0, lastProgressBytes=0, lastProgressAt=Date.now();
   const reportProgress=async(force=false)=>{
     const now=Date.now();
-    if(!force && transferred-lastProgressBytes<5*1024*1024 && now-lastProgressAt<1500)return;
+    if(!force && transferred-lastProgressBytes<32*1024*1024 && now-lastProgressAt<5000)return;
     lastProgressBytes=transferred; lastProgressAt=now;
     await control(env,{action:"worker_progress",downloadId:session.downloadId,shareLinkId:session.shareLinkId,bytesTransferred:transferred}).catch(()=>{});
   };
