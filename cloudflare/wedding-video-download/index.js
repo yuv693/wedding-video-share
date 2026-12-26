@@ -24,9 +24,15 @@ function page(token, error = "", videos = null, pin = "") {
   const message = error ? '<p class="error">' + esc(error) + '</p>' : "";
   let content = "";
   if (videos) {
-    content = '<p>Your private wedding videos are ready. Download them one by one.</p><div class="videos">' +
-      videos.map((v,i) => '<div class="video"><b>'+(i+1)+'. '+esc(v.filename)+'</b><p class="size">'+bytes(v.expectedBytes)+'</p><form method="POST" action="/?token='+safeToken+'"><input type="hidden" name="pin" value="'+esc(pin)+'"><input type="hidden" name="videoId" value="'+esc(v.id)+'"><button class="btn" type="submit">Download this video</button></form></div>').join("") +
-      '</div><p class="small">If a transfer is interrupted, return to the link and enter the same password again.</p>';
+    const completed = videos.filter(v => v.completed === true).length;
+    const allDone = videos.length > 0 && completed === videos.length;
+    content = '<p>Your private wedding videos are ready. Download them one by one.</p>' +
+      '<p class="size">Completed: <b>'+completed+' / '+videos.length+'</b></p><div class="videos">' +
+      videos.map((v,i) => '<div class="video"><b>'+(i+1)+'. '+esc(v.filename)+'</b><p class="size">'+bytes(v.expectedBytes)+'</p>' +
+        (v.completed ? '<p style="color:#16794b;font-weight:bold">✓ Download transfer completed</p>' :
+        '<form method="POST" action="/?token='+safeToken+'"><input type="hidden" name="pin" value="'+esc(pin)+'"><input type="hidden" name="videoId" value="'+esc(v.id)+'"><button class="btn" type="submit">Download this video</button></form>') +
+        '</div>').join("") +
+      '</div><p class="small">'+(allDone ? 'All videos have been transferred. This share link is now blocked.' : 'If a transfer is interrupted, return to the link and enter the same password again. The link remains active until every video is transferred.')+'</p>';
   } else {
     content = '<p>Enter the 6-digit download password shared with you by the sender.</p><form method="POST" action="/?token='+safeToken+'"><input class="pin" name="pin" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" minlength="6" placeholder="••••••" autocomplete="one-time-code" required><button class="btn" type="submit">Verify & View Videos</button></form>';
   }
