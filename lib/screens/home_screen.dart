@@ -244,7 +244,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           .order('created_at', ascending: true);
         if (mounted) setState(() {
           _videos = videos.map((v) => _map(v)).toList();
-          final activeVideos = _videos.where((v) => v['upload_status'] == 'uploaded' && v['deleted_at'] == null).toList();
         });
       } else {
         setState(() { _videos = []; });
