@@ -223,6 +223,8 @@ Deno.serve(async (req) => {
         shareId=created.data.id;
       }
       if(!shareId) throw new Error("SHARE_CREATE_FAILED");
+      const clearedDownloads=await admin.from("receiver_downloads").delete().eq("share_link_id",shareId);
+      if(clearedDownloads.error) throw new Error("SHARE_CREATE_FAILED");
       const cleared=await admin.from("share_link_videos").delete().eq("share_link_id",shareId);
       if(cleared.error) throw new Error("SHARE_CREATE_FAILED");
       const snapshot=await admin.from("share_link_videos").insert(videos.map((v:any)=>({share_link_id:shareId,video_id:v.id})));
