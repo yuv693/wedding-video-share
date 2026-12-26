@@ -37,6 +37,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   List<Map<String, dynamic>> _notifications = [];
   List<Map<String, dynamic>> _downloadActivity = [];
   bool? _shareLinkActive;
+  bool _shareExists = false;
   List<PersistentVideo> _pendingUploads = [];
 
   int get _activeVideoCount => _videos.where((v) => v['upload_status'] != 'deleted' && v['deleted_at'] == null).length;
@@ -284,7 +285,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   Future<void> _loadDownloadActivity() async {
     final orderId = _order?['id']?.toString();
     if (orderId == null || _order?['payment_status'] != 'paid') {
-      if (mounted) setState(() { _downloadActivity = []; _shareLinkActive = null; });
+      if (mounted) setState(() { _downloadActivity = []; _shareLinkActive = null; _shareExists = false; });
       return;
     }
     try {
@@ -296,6 +297,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       if (response.status != 200 || data['ok'] != true) return;
       if (!mounted) return;
       setState(() {
+        _shareExists = data['shareExists'] == true;
         _shareLinkActive = data['shareActive'] == true;
         _downloadActivity = (data['downloads'] as List? ?? []).map((row) => _map(row)).toList();
       });
@@ -314,9 +316,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         const Text('Guest download activity', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
         const SizedBox(height: 4),
         Text(
-          _shareLinkActive == false
+          _shareExists && _shareLinkActive == false
               ? 'Link blocked: all videos included in this share have completed transfer.'
-              : 'Completed ${completed.length} recent transfer(s) · ${active.length} currently downloading',
+              : !_shareExists
+                  ? 'No private share link has been created yet.'
+                  : 'Completed ${completed.length} recent transfer(s) · ${active.length} currently downloading',
           style: const TextStyle(color: Colors.black54, fontSize: 12),
         ),
         if (_downloadActivity.isEmpty)
