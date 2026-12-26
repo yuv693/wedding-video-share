@@ -26,7 +26,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   StreamSubscription<Uri>? _linkSubscription;
   Timer? _statusRefreshTimer;
   bool _refreshing = false;
-  bool _busy = false, _uploading = false, _autoDeleteConsent = false, _pauseRequested = false;
+  bool _busy = false, _uploading = false, _pauseRequested = false;
   String? _currentUploadName;
   String? _pendingRazorpayOrderId;
   int _selectedTab = 0;
@@ -245,10 +245,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         if (mounted) setState(() {
           _videos = videos.map((v) => _map(v)).toList();
           final activeVideos = _videos.where((v) => v['upload_status'] == 'uploaded' && v['deleted_at'] == null).toList();
-          _autoDeleteConsent = activeVideos.isNotEmpty && activeVideos.every((v) => v['auto_delete_consent_at'] != null);
         });
       } else {
-        setState(() { _videos = []; _autoDeleteConsent = false; });
+        setState(() { _videos = []; });
       }
     } catch (_) {
       if (mounted) setState(() => _status = 'Account status could not be loaded. Pull down to refresh.');
@@ -600,31 +599,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       _uploadProgress = 1;
     });
     await _loadOrder();
-  }
-
-  Future<void> _updateAutoDeleteConsent(bool consent) async {
-    final targets = _videos.where((v) => v['upload_status'] == 'uploaded' && v['deleted_at'] == null).toList();
-    if (targets.isEmpty) return;
-    final previous = _autoDeleteConsent;
-    setState(() { _autoDeleteConsent = consent; _status = null; });
-    try {
-      for (final video in targets) {
-        final response = await supabase.functions.invoke('google-drive-storage', body: {
-          'action': 'set_auto_delete_consent',
-          'videoId': video['id'],
-          'consent': consent,
-        });
-        final data = _map(response.data);
-        if (response.status != 200 || data['ok'] != true) {
-          throw Exception(data['error']?.toString() ?? 'Could not update automatic deletion consent.');
-        }
-      }
-      if (mounted) setState(() => _status = consent
-        ? 'Automatic Google Drive deletion is enabled for all videos after each receiver download is verified.'
-        : 'Automatic Google Drive deletion consent has been withdrawn. Your Drive copies will be kept.');
-    } catch (e) {
-      if (mounted) setState(() { _autoDeleteConsent = previous; _status = 'Consent update: $e'; });
-    }
   }
 
   Future<void> _makeShareLink() async {
