@@ -84,10 +84,11 @@ export default {
           start:Math.floor(expected*i/connectionCount),
           end:Math.floor(expected*(i+1)/connectionCount)-1
         }));
-        const responses = await Promise.all(ranges.map(range=>fetch(driveUrl,{
+        const settled = await Promise.allSettled(ranges.map(range=>fetch(driveUrl,{
           headers:{...authHeaders,range:`bytes=${range.start}-${range.end}`}
         })));
-        const valid = responses.every((response,i)=>{
+        const responses = settled.filter(item=>item.status==="fulfilled").map(item=>item.value);
+        const valid = settled.length===ranges.length && responses.length===ranges.length && responses.every((response,i)=>{
           const expectedRange = `bytes ${ranges[i].start}-${ranges[i].end}/${expected}`;
           return response.status===206 && response.headers.get("content-range")===expectedRange && !!response.body;
         });
