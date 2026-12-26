@@ -125,6 +125,16 @@ async function workerInternal(req: Request, body: Record<string, unknown>) {
   if(error||!d)return json({error:"DOWNLOAD_SESSION_CREATE_FAILED"},500);
   return json({ok:true,downloadId:d.id,shareLinkId:s.id,googleAccessToken:token,fileId:v.google_drive_file_id,filename:v.original_filename,mimeType:v.mime_type||"application/octet-stream",expectedBytes:Number(v.file_size_bytes)});
  }
+ if(body.action==="worker_progress"){
+  const id=String(body.downloadId??""),shareId=String(body.shareLinkId??""),bytes=Number(body.bytesTransferred??-1);
+  if(!/^[0-9a-f-]{36}$/i.test(id)||!/^[0-9a-f-]{36}$/i.test(shareId)||!Number.isSafeInteger(bytes)||bytes<0)return json({error:"INVALID_PROGRESS"},400);
+  const {data:r}=await admin.from("receiver_downloads").select("id,bytes_expected,status").eq("id",id).eq("share_link_id",shareId).maybeSingle();
+  if(!r||r.status!=="downloading")return json({error:"DOWNLOAD_SESSION_NOT_FOUND"},404);
+  const transferred=Math.min(Number(r.bytes_expected),bytes);
+  const {error}=await admin.from("receiver_downloads").update({bytes_transferred:transferred}).eq("id",id).eq("share_link_id",shareId).eq("status","downloading");
+  if(error)return json({error:"DOWNLOAD_PROGRESS_UPDATE_FAILED"},500);
+  return json({ok:true,bytesTransferred:transferred,bytesExpected:Number(r.bytes_expected)});
+ }
  if(body.action==="worker_complete"){
   const id=String(body.downloadId??""),shareId=String(body.shareLinkId??""),bytes=Number(body.bytesTransferred??-1),done=body.completed===true;
   if(!/^[0-9a-f-]{36}$/i.test(id)||!/^[0-9a-f-]{36}$/i.test(shareId))return json({error:"DOWNLOAD_SESSION_NOT_FOUND"},404);
@@ -169,7 +179,7 @@ Deno.serve(async (req) => {
   if (req.method !== "POST") return json({ error: "POST_REQUIRED" }, 405);
   let body: Record<string, unknown>;
   try { body = await req.json(); } catch { return json({ error: "INVALID_JSON" }, 400); }
-  if (body.action !== "create_share") return json({ error: "ACTION_NOT_SUPPORTED" }, 400);
+  if (body.action !== "create_share" && body.action !== "get_download_activity") return json({ error: "ACTION_NOT_SUPPORTED" }, 400);
   const handler = withSupabase({ auth: "user" }, async (_request, ctx) => {
     try {
       const orderId = String(body.orderId ?? "");
@@ -179,6 +189,16 @@ Deno.serve(async (req) => {
       if (!customerId) return json({ error: "ORDER_NOT_FOUND" }, 404);
       const { data: order } = await admin.from("wedding_orders").select("id,customer_id,payment_status,upload_locked").eq("id", orderId).eq("customer_id", customerId).maybeSingle();
       if (!order || order.payment_status !== "paid") throw new Error("ORDER_NOT_FOUND");
+      if(body.action==="get_download_activity"){
+        const {data:share}=await admin.from("share_links").select("id,is_active,revoked_at").eq("order_id",orderId).maybeSingle();
+        if(!share)return json({ok:true,shareActive:false,downloads:[]});
+        const {data:rows,error:rowsError}=await admin.from("receiver_downloads").select("id,video_id,status,bytes_expected,bytes_transferred,created_at,completed_at").eq("share_link_id",share.id).order("created_at",{ascending:false}).limit(30);
+        if(rowsError)throw rowsError;
+        const ids=[...new Set((rows||[]).map((r:any)=>r.video_id))];
+        const {data:videos}=ids.length?await admin.from("wedding_videos").select("id,original_filename").in("id",ids):{data:[]};
+        const names=new Map((videos||[]).map((v:any)=>[v.id,v.original_filename]));
+        return json({ok:true,shareActive:share.is_active&&!share.revoked_at,downloads:(rows||[]).map((r:any)=>({id:r.id,filename:names.get(r.video_id)||"Wedding video",status:r.status,bytesExpected:Number(r.bytes_expected),bytesTransferred:Number(r.bytes_transferred),createdAt:r.created_at,completedAt:r.completed_at}))});
+      }
       const { data: videos, error: videosError } = await admin.from("wedding_videos")
         .select("id,google_drive_file_id,upload_status")
         .eq("order_id", orderId).eq("customer_id", customerId)
