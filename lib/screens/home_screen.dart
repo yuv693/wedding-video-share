@@ -328,7 +328,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           ..._downloadActivity.map((d) {
             final expected = (d['bytesExpected'] as num?)?.toDouble() ?? 0;
             final transferred = (d['bytesTransferred'] as num?)?.toDouble() ?? 0;
-            final progress = expected <= 0 ? 0.0 : (transferred / expected).clamp(0.0, 1.0);
+            final progress = expected <= 0 ? 0.0 : (transferred / expected).clamp(0.0, 1.0).toDouble();
             final status = d['status']?.toString() ?? 'unknown';
             final label = status == 'completed' ? 'Completed' : status == 'downloading' ? 'Downloading' : status == 'interrupted' ? 'Interrupted' : status;
             return Padding(
