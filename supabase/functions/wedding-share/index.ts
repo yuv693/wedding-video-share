@@ -88,12 +88,14 @@ async function workerInternal(req: Request, body: Record<string, unknown>) {
   if(pinError||pinOk!==true)return json({error:"PIN_INVALID_OR_LOCKED"},403);
   const {data:o}=await admin.from("wedding_orders").select("id,payment_status").eq("id",s.order_id).maybeSingle();
   if(!o||o.payment_status!=="paid")return json({error:"VIDEO_UNAVAILABLE"},404);
-  const {data:videos,error}=await admin.from("wedding_videos")
-    .select("id,original_filename,mime_type,file_size_bytes,upload_status,auto_delete_consent_at")
-    .eq("order_id",o.id).eq("upload_status","uploaded").is("deleted_at",null)
-    .order("created_at",{ascending:true}).limit(10);
+  const {data:included}=await admin.from("share_link_videos").select("video_id").eq("share_link_id",s.id);
+  let videoQuery=admin.from("wedding_videos").select("id,original_filename,mime_type,file_size_bytes,upload_status").eq("order_id",o.id).eq("upload_status","uploaded").is("deleted_at",null);
+  if(included && included.length) videoQuery=videoQuery.in("id",included.map((x:any)=>x.video_id));
+  const {data:videos,error}=await videoQuery.order("created_at",{ascending:true}).limit(10);
   if(error||!videos||videos.length===0)return json({error:"VIDEO_UNAVAILABLE"},404);
-  return json({ok:true,videos:videos.map((v:any)=>({id:v.id,filename:v.original_filename,mimeType:v.mime_type||"application/octet-stream",expectedBytes:Number(v.file_size_bytes),autoDeleteConsent:v.auto_delete_consent_at!==null}))});
+  const {data:doneRows}=await admin.from("receiver_downloads").select("video_id").eq("share_link_id",s.id).eq("status","completed").eq("transfer_verified",true);
+  const completedIds=new Set((doneRows||[]).map((x:any)=>x.video_id));
+  return json({ok:true,videos:videos.map((v:any)=>({id:v.id,filename:v.original_filename,mimeType:v.mime_type||"application/octet-stream",expectedBytes:Number(v.file_size_bytes),completed:completedIds.has(v.id)}))});
  }
  if(body.action==="worker_prepare"){
   const t=String(body.token??"");
@@ -108,7 +110,10 @@ async function workerInternal(req: Request, body: Record<string, unknown>) {
   const {data:o}=await admin.from("wedding_orders").select("id,customer_id,payment_status").eq("id",s.order_id).maybeSingle();
   if(!o||o.payment_status!=="paid")return json({error:"VIDEO_UNAVAILABLE"},404);
   const videoId=String(body.videoId??"");
-  let videoQuery=admin.from("wedding_videos").select("id,google_drive_file_id,original_filename,mime_type,file_size_bytes,upload_status,auto_delete_consent_at").eq("order_id",o.id).eq("upload_status","uploaded").is("deleted_at",null);
+  const {data:included}=await admin.from("share_link_videos").select("video_id").eq("share_link_id",s.id);
+  if(included && included.length && !included.some((x:any)=>x.video_id===videoId))return json({error:"VIDEO_NOT_IN_SHARE"},404);
+  let videoQuery=admin.from("wedding_videos").select("id,google_drive_file_id,original_filename,mime_type,file_size_bytes,upload_status").eq("order_id",o.id).eq("upload_status","uploaded").is("deleted_at",null);
+  if(included && included.length) videoQuery=videoQuery.in("id",included.map((x:any)=>x.video_id));
   if(videoId) videoQuery=videoQuery.eq("id",videoId);
   const {data:v}=await videoQuery.order("created_at",{ascending:true}).limit(1).maybeSingle();
   if(!v||!v.google_drive_file_id)return json({error:"VIDEO_UNAVAILABLE"},404);
@@ -120,31 +125,41 @@ async function workerInternal(req: Request, body: Record<string, unknown>) {
   if(error||!d)return json({error:"DOWNLOAD_SESSION_CREATE_FAILED"},500);
   return json({ok:true,downloadId:d.id,shareLinkId:s.id,googleAccessToken:token,fileId:v.google_drive_file_id,filename:v.original_filename,mimeType:v.mime_type||"application/octet-stream",expectedBytes:Number(v.file_size_bytes)});
  }
+ if(body.action==="worker_progress"){
+  const id=String(body.downloadId??""),shareId=String(body.shareLinkId??""),bytes=Number(body.bytesTransferred??-1);
+  if(!/^[0-9a-f-]{36}$/i.test(id)||!/^[0-9a-f-]{36}$/i.test(shareId)||!Number.isSafeInteger(bytes)||bytes<0)return json({error:"INVALID_PROGRESS"},400);
+  const {data:r}=await admin.from("receiver_downloads").select("id,bytes_expected,status").eq("id",id).eq("share_link_id",shareId).maybeSingle();
+  if(!r||r.status!=="downloading")return json({error:"DOWNLOAD_SESSION_NOT_FOUND"},404);
+  const transferred=Math.min(Number(r.bytes_expected),bytes);
+  const {error}=await admin.from("receiver_downloads").update({bytes_transferred:transferred}).eq("id",id).eq("share_link_id",shareId).eq("status","downloading");
+  if(error)return json({error:"DOWNLOAD_PROGRESS_UPDATE_FAILED"},500);
+  return json({ok:true,bytesTransferred:transferred,bytesExpected:Number(r.bytes_expected)});
+ }
  if(body.action==="worker_complete"){
   const id=String(body.downloadId??""),shareId=String(body.shareLinkId??""),bytes=Number(body.bytesTransferred??-1),done=body.completed===true;
   if(!/^[0-9a-f-]{36}$/i.test(id)||!/^[0-9a-f-]{36}$/i.test(shareId))return json({error:"DOWNLOAD_SESSION_NOT_FOUND"},404);
   const {data:r}=await admin.from("receiver_downloads").select("id,bytes_expected,video_id,order_id,status").eq("id",id).eq("share_link_id",shareId).maybeSingle();
   if(!r)return json({error:"DOWNLOAD_SESSION_NOT_FOUND"},404);
   const valid=done&&Number.isSafeInteger(bytes)&&bytes===Number(r.bytes_expected),now=new Date().toISOString();
-  if (r.status !== "completed") {
+  if(r.status!=="completed"){
    const {error}=await admin.from("receiver_downloads").update({status:valid?"completed":"interrupted",bytes_transferred:Math.max(0,Math.min(Number(r.bytes_expected),Number.isFinite(bytes)?bytes:0)),transfer_verified:valid,checksum_verified:false,completed_at:valid?now:null,verified_at:valid?now:null}).eq("id",id).eq("share_link_id",shareId);
    if(error)return json({error:"DOWNLOAD_SESSION_UPDATE_FAILED"},500);
   }
-  if (!valid && r.status !== "completed") return json({ok:true,completed:false,deleted:false});
-  const {data:video}=await admin.from("wedding_videos").select("id,customer_id,google_drive_file_id,upload_status,auto_delete_consent_at").eq("id",r.video_id).maybeSingle();
-  if (!video || !video.auto_delete_consent_at) return json({ok:true,completed:true,deleted:false,deleteReason:"CONSENT_NOT_FOUND"});
-  if (video.upload_status === "deleted" || !video.google_drive_file_id) return json({ok:true,completed:true,deleted:true});
-  try {
-   const {token}=await accessToken(admin,video.customer_id);
-   const del=await driveFetch("https://www.googleapis.com/drive/v3/files/"+encodeURIComponent(video.google_drive_file_id),token,{method:"DELETE"});
-   if (!del.ok && del.status !== 404) return json({ok:true,completed:true,deleted:false,deleteReason:"GOOGLE_DRIVE_DELETE_FAILED"});
-   const {error:saveError}=await admin.from("wedding_videos").update({upload_status:"deleted",deleted_at:now,google_drive_file_id:null,storage_path:null}).eq("id",video.id).eq("customer_id",video.customer_id);
-   if(saveError)return json({ok:true,completed:true,deleted:false,deleteReason:"DELETE_RECORD_UPDATE_FAILED"});
-   await admin.from("audit_events").insert({actor_user_id:video.customer_id,order_id:r.order_id,event_type:"google_drive_video_auto_deleted_after_verified_download",event_data:{video_id:video.id,download_id:id,bytes_transferred:bytes}});
-   return json({ok:true,completed:true,deleted:true});
-  } catch (_) {
-   return json({ok:true,completed:true,deleted:false,deleteReason:"GOOGLE_DRIVE_DELETE_FAILED"});
+  if(!valid&&r.status!=="completed")return json({ok:true,completed:false,linkBlocked:false,sourceDeleted:false});
+  const {data:included}=await admin.from("share_link_videos").select("video_id").eq("share_link_id",shareId);
+  const {data:share}=await admin.from("share_links").select("id,is_active,revoked_at").eq("id",shareId).maybeSingle();
+  if(!share)return json({error:"SHARE_INVALID"},404);
+  const expectedIds=(included||[]).map((x:any)=>x.video_id);
+  if(expectedIds.length===0)return json({ok:true,completed:true,linkBlocked:false,sourceDeleted:false,reason:"SHARE_VIDEO_SNAPSHOT_MISSING"});
+  const {data:doneRows}=await admin.from("receiver_downloads").select("video_id").eq("share_link_id",shareId).eq("status","completed").eq("transfer_verified",true);
+  const completedIds=new Set((doneRows||[]).map((x:any)=>x.video_id));
+  const allComplete=expectedIds.every((videoId:string)=>completedIds.has(videoId));
+  if(allComplete&&share.is_active&&!share.revoked_at){
+   const {error}=await admin.from("share_links").update({is_active:false,revoked_at:now}).eq("id",shareId).eq("is_active",true);
+   if(error)return json({error:"SHARE_AUTO_BLOCK_FAILED"},500);
+   await admin.from("audit_events").insert({order_id:r.order_id,event_type:"share_link_auto_blocked_after_all_videos_downloaded",event_data:{share_link_id:shareId,video_count:expectedIds.length}});
   }
+  return json({ok:true,completed:true,linkBlocked:allComplete,completedVideoCount:completedIds.size,totalVideoCount:expectedIds.length,sourceDeleted:false});
  }
  return json({error:"ACTION_NOT_SUPPORTED"},400);
 }
@@ -164,7 +179,7 @@ Deno.serve(async (req) => {
   if (req.method !== "POST") return json({ error: "POST_REQUIRED" }, 405);
   let body: Record<string, unknown>;
   try { body = await req.json(); } catch { return json({ error: "INVALID_JSON" }, 400); }
-  if (body.action !== "create_share") return json({ error: "ACTION_NOT_SUPPORTED" }, 400);
+  if (body.action !== "create_share" && body.action !== "get_download_activity") return json({ error: "ACTION_NOT_SUPPORTED" }, 400);
   const handler = withSupabase({ auth: "user" }, async (_request, ctx) => {
     try {
       const orderId = String(body.orderId ?? "");
@@ -174,6 +189,16 @@ Deno.serve(async (req) => {
       if (!customerId) return json({ error: "ORDER_NOT_FOUND" }, 404);
       const { data: order } = await admin.from("wedding_orders").select("id,customer_id,payment_status,upload_locked").eq("id", orderId).eq("customer_id", customerId).maybeSingle();
       if (!order || order.payment_status !== "paid") throw new Error("ORDER_NOT_FOUND");
+      if(body.action==="get_download_activity"){
+        const {data:share}=await admin.from("share_links").select("id,is_active,revoked_at").eq("order_id",orderId).maybeSingle();
+        if(!share)return json({ok:true,shareExists:false,shareActive:false,downloads:[]});
+        const {data:rows,error:rowsError}=await admin.from("receiver_downloads").select("id,video_id,status,bytes_expected,bytes_transferred,created_at,completed_at").eq("share_link_id",share.id).order("created_at",{ascending:false}).limit(30);
+        if(rowsError)throw rowsError;
+        const ids=[...new Set((rows||[]).map((r:any)=>r.video_id))];
+        const {data:videos}=ids.length?await admin.from("wedding_videos").select("id,original_filename").in("id",ids):{data:[]};
+        const names=new Map((videos||[]).map((v:any)=>[v.id,v.original_filename]));
+        return json({ok:true,shareExists:true,shareActive:share.is_active&&!share.revoked_at,downloads:(rows||[]).map((r:any)=>({id:r.id,filename:names.get(r.video_id)||"Wedding video",status:r.status,bytesExpected:Number(r.bytes_expected),bytesTransferred:Number(r.bytes_transferred),createdAt:r.created_at,completedAt:r.completed_at}))});
+      }
       const { data: videos, error: videosError } = await admin.from("wedding_videos")
         .select("id,google_drive_file_id,upload_status")
         .eq("order_id", orderId).eq("customer_id", customerId)
@@ -188,15 +213,22 @@ Deno.serve(async (req) => {
       const downloadPin = String(pinRandom[0] % 1000000).padStart(6, "0");
       const downloadPinHash = await hash(shareToken + ":" + downloadPin);
       const { data: existingShare } = await admin.from("share_links").select("id").eq("order_id", orderId).maybeSingle();
-      let shareError;
+      let shareId=existingShare?.id as string|undefined;
       if (existingShare?.id) {
         const updated = await admin.from("share_links").update({ token_hash: await hash(shareToken), download_pin_hash: downloadPinHash, download_pin_attempts: 0, download_pin_locked_until: null, is_active: true, revoked_at: null, expires_at: null }).eq("id", existingShare.id);
-        shareError = updated.error;
+        if(updated.error) throw new Error("SHARE_CREATE_FAILED");
       } else {
-        const created = await admin.from("share_links").insert({ order_id: orderId, token_hash: await hash(shareToken), download_pin_hash: downloadPinHash, download_pin_attempts: 0, download_pin_locked_until: null, is_active: true });
-        shareError = created.error;
+        const created = await admin.from("share_links").insert({ order_id: orderId, token_hash: await hash(shareToken), download_pin_hash: downloadPinHash, download_pin_attempts: 0, download_pin_locked_until: null, is_active: true }).select("id").single();
+        if (created.error || !created.data) throw new Error("SHARE_CREATE_FAILED");
+        shareId=created.data.id;
       }
-      if (shareError) throw new Error("SHARE_CREATE_FAILED");
+      if(!shareId) throw new Error("SHARE_CREATE_FAILED");
+      const clearedDownloads=await admin.from("receiver_downloads").delete().eq("share_link_id",shareId);
+      if(clearedDownloads.error) throw new Error("SHARE_CREATE_FAILED");
+      const cleared=await admin.from("share_link_videos").delete().eq("share_link_id",shareId);
+      if(cleared.error) throw new Error("SHARE_CREATE_FAILED");
+      const snapshot=await admin.from("share_link_videos").insert(videos.map((v:any)=>({share_link_id:shareId,video_id:v.id})));
+      if(snapshot.error) throw new Error("SHARE_CREATE_FAILED");
       await admin.from("audit_events").insert({ actor_user_id: customerId, order_id: orderId, event_type: "google_drive_share_link_created", event_data: { video_ids: videos.map((v: any) => v.id), video_count: videos.length } });
       const base = Deno.env.get("SUPABASE_URL");
       return json({ ok: true, shareUrl: base + "/functions/v1/wedding-share?token=" + shareToken, downloadPin, note: "Send the private link and six-digit PIN separately. Five wrong attempts lock the PIN for 15 minutes." });
