@@ -1,0 +1,24 @@
+name: Fast download worker check
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "cloudflare/wedding-video-download/**"
+      - ".github/workflows/fast-download-check.yml"
+  push:
+    branches: [feature/prism-fast-download-2026-12-26]
+    paths:
+      - "cloudflare/wedding-video-download/**"
+      - ".github/workflows/fast-download-check.yml"
+
+jobs:
+  syntax:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Check Cloudflare Worker JavaScript syntax
+        run: node --check cloudflare/wedding-video-download/index.js
