@@ -191,13 +191,13 @@ Deno.serve(async (req) => {
       if (!order || order.payment_status !== "paid") throw new Error("ORDER_NOT_FOUND");
       if(body.action==="get_download_activity"){
         const {data:share}=await admin.from("share_links").select("id,is_active,revoked_at").eq("order_id",orderId).maybeSingle();
-        if(!share)return json({ok:true,shareActive:false,downloads:[]});
+        if(!share)return json({ok:true,shareExists:false,shareActive:false,downloads:[]});
         const {data:rows,error:rowsError}=await admin.from("receiver_downloads").select("id,video_id,status,bytes_expected,bytes_transferred,created_at,completed_at").eq("share_link_id",share.id).order("created_at",{ascending:false}).limit(30);
         if(rowsError)throw rowsError;
         const ids=[...new Set((rows||[]).map((r:any)=>r.video_id))];
         const {data:videos}=ids.length?await admin.from("wedding_videos").select("id,original_filename").in("id",ids):{data:[]};
         const names=new Map((videos||[]).map((v:any)=>[v.id,v.original_filename]));
-        return json({ok:true,shareActive:share.is_active&&!share.revoked_at,downloads:(rows||[]).map((r:any)=>({id:r.id,filename:names.get(r.video_id)||"Wedding video",status:r.status,bytesExpected:Number(r.bytes_expected),bytesTransferred:Number(r.bytes_transferred),createdAt:r.created_at,completedAt:r.completed_at}))});
+        return json({ok:true,shareExists:true,shareActive:share.is_active&&!share.revoked_at,downloads:(rows||[]).map((r:any)=>({id:r.id,filename:names.get(r.video_id)||"Wedding video",status:r.status,bytesExpected:Number(r.bytes_expected),bytesTransferred:Number(r.bytes_transferred),createdAt:r.created_at,completedAt:r.completed_at}))});
       }
       const { data: videos, error: videosError } = await admin.from("wedding_videos")
         .select("id,google_drive_file_id,upload_status")
