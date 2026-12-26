@@ -9,6 +9,15 @@ revoke all on public.share_link_videos from public, anon, authenticated;
 grant all on public.share_link_videos to service_role;
 create index if not exists share_link_videos_video_idx on public.share_link_videos(video_id);
 
+insert into public.share_link_videos (share_link_id, video_id)
+select sl.id, wv.id
+from public.share_links sl
+join public.wedding_videos wv on wv.order_id = sl.order_id
+where sl.is_active = true
+  and wv.upload_status = 'uploaded'
+  and wv.deleted_at is null
+on conflict (share_link_id, video_id) do nothing;
+
 create or replace function app_private.notify_customer_download_completed()
 returns trigger
 language plpgsql
