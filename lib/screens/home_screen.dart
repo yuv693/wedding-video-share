@@ -622,6 +622,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         throw Exception(data['error']?.toString() ?? 'Could not create the private link.');
       }
       if (mounted) setState(() { _shareUrl = url; _sharePin = data['downloadPin']?.toString(); _status = 'Private link and 6-digit download password are ready. Send them separately.'; });
+      await _loadDownloadActivity();
     } catch (e) {
       final message = e.toString().toLowerCase();
       if (mounted) setState(() => _status = message.contains('timed out') || message.contains('socketexception')
