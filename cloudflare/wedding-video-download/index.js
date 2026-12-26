@@ -64,23 +64,74 @@ export default {
     await control(env,{action:"worker_complete",downloadId:session.downloadId,shareLinkId:session.shareLinkId,bytesTransferred:0,completed:false}).catch(()=>{});
     return new Response("The video size could not be verified.",{status:502});
   }
-  let upstream;
+  // Probe byte-range support before opening parallel connections. Google Drive
+  // documents Range support for binary files downloaded with alt=media.
+  const driveUrl = "https://www.googleapis.com/drive/v3/files/"+encodeURIComponent(session.fileId)+"?alt=media";
+  const authHeaders = {authorization:"Bearer "+session.googleAccessToken};
+  const failSession = async () => control(env,{action:"worker_complete",downloadId:session.downloadId,shareLinkId:session.shareLinkId,bytesTransferred:0,completed:false}).catch(()=>{});
+  let parallelReaders = [];
+  let mode = "single";
   try {
-    upstream = await fetch("https://www.googleapis.com/drive/v3/files/"+encodeURIComponent(session.fileId)+"?alt=media",{headers:{authorization:"Bearer "+session.googleAccessToken}});
+    const probe = await fetch(driveUrl,{headers:{...authHeaders,range:"bytes=0-0"}});
+    const probeRange = probe.headers.get("content-range") || "";
+    if (probe.status === 206 && probeRange === `bytes 0-0/${expected}` && probe.body) {
+      const probeReader = probe.body.getReader();
+      const probePart = await probeReader.read();
+      await probeReader.cancel().catch(()=>{});
+      if (probePart.value?.byteLength === 1) {
+        const connectionCount = Math.min(4, expected);
+        const ranges = Array.from({length:connectionCount},(_,i)=>({
+          start:Math.floor(expected*i/connectionCount),
+          end:Math.floor(expected*(i+1)/connectionCount)-1
+        }));
+        const responses = await Promise.all(ranges.map(range=>fetch(driveUrl,{
+          headers:{...authHeaders,range:`bytes=${range.start}-${range.end}`}
+        })));
+        const valid = responses.every((response,i)=>{
+          const expectedRange = `bytes ${ranges[i].start}-${ranges[i].end}/${expected}`;
+          return response.status===206 && response.headers.get("content-range")===expectedRange && !!response.body;
+        });
+        if (valid) {
+          parallelReaders = responses.map(response=>response.body.getReader());
+          mode = "parallel";
+        } else {
+          await Promise.all(responses.map(response=>response.body?.cancel().catch(()=>{})));
+        }
+      }
+    } else {
+      await probe.body?.cancel().catch(()=>{});
+    }
   } catch (_) {
-    await control(env,{action:"worker_complete",downloadId:session.downloadId,shareLinkId:session.shareLinkId,bytesTransferred:0,completed:false}).catch(()=>{});
-    return new Response("Google Drive could not provide the video.",{status:502});
+    await Promise.all(parallelReaders.map(reader=>reader.cancel().catch(()=>{})));
+    parallelReaders = [];
+    mode = "single";
   }
-  if (!upstream.ok || !upstream.body || upstream.status !== 200) {
-    await control(env,{action:"worker_complete",downloadId:session.downloadId,shareLinkId:session.shareLinkId,bytesTransferred:0,completed:false}).catch(()=>{});
-    return new Response("Google Drive could not provide the video.",{status:502});
+
+  // Fall back to one ordinary stream if the Drive file/server does not honour
+  // byte ranges. Never stitch partial responses unless every range is verified.
+  let singleReader = null;
+  if (mode === "single") {
+    let upstream;
+    try {
+      upstream = await fetch(driveUrl,{headers:authHeaders});
+    } catch (_) {
+      await failSession();
+      return new Response("Google Drive could not provide the video.",{status:502});
+    }
+    if (!upstream.ok || !upstream.body || upstream.status !== 200) {
+      await failSession();
+      return new Response("Google Drive could not provide the video.",{status:502});
+    }
+    const upstreamLength = Number(upstream.headers.get("content-length") || 0);
+    if (upstreamLength > 0 && upstreamLength !== expected) {
+      await upstream.body.cancel().catch(()=>{});
+      await failSession();
+      return new Response("The video size did not match the saved file.",{status:502});
+    }
+    singleReader = upstream.body.getReader();
   }
-  const upstreamLength = Number(upstream.headers.get("content-length") || 0);
-  if (upstreamLength > 0 && upstreamLength !== expected) {
-    await control(env,{action:"worker_complete",downloadId:session.downloadId,shareLinkId:session.shareLinkId,bytesTransferred:0,completed:false}).catch(()=>{});
-    return new Response("The video size did not match the saved file.",{status:502});
-  }
-  const reader=upstream.body.getReader(); let transferred=0; let finished=false;
+
+  let transferred=0, finished=false, readerIndex=0;
   const finish=async(completed)=>{
     if(finished)return; finished=true;
     const result=await control(env,{action:"worker_complete",downloadId:session.downloadId,shareLinkId:session.shareLinkId,bytesTransferred:transferred,completed});
@@ -89,25 +140,41 @@ export default {
   const stream=new ReadableStream({
     async pull(controller){
       try{
-        const part=await reader.read();
-        if(part.done){
-          const complete=transferred===expected; await finish(complete);
-          if(complete)controller.close(); else controller.error(new Error("The full video was not streamed."));
+        while (true) {
+          const reader = mode === "parallel" ? parallelReaders[readerIndex] : singleReader;
+          const part=await reader.read();
+          if(part.done){
+            if(mode === "parallel" && readerIndex < parallelReaders.length-1) {
+              readerIndex++;
+              continue;
+            }
+            const complete=transferred===expected; await finish(complete);
+            if(complete)controller.close(); else controller.error(new Error("The full video was not streamed."));
+            return;
+          }
+          transferred+=part.value.byteLength;
+          if(transferred>expected){await finish(false).catch(()=>{});controller.error(new Error("More bytes than expected."));return;}
+          controller.enqueue(part.value);
           return;
         }
-        transferred+=part.value.byteLength;
-        if(transferred>expected){await finish(false).catch(()=>{});controller.error(new Error("More bytes than expected."));return;}
-        controller.enqueue(part.value);
-      }catch(error){await finish(false).catch(()=>{});controller.error(error);}
+      }catch(error){
+        await finish(false).catch(()=>{});
+        controller.error(error);
+      }
     },
-    async cancel(reason){try{await reader.cancel(reason);}catch(_){} await finish(false).catch(()=>{});}
+    async cancel(reason){
+      if(singleReader) await singleReader.cancel(reason).catch(()=>{});
+      await Promise.all(parallelReaders.map(reader=>reader.cancel(reason).catch(()=>{})));
+      await finish(false).catch(()=>{});
+    }
   });
   return new Response(stream,{status:200,headers:{
     "content-type":session.mimeType||"application/octet-stream",
     "content-length":String(expected),
     "content-disposition":'attachment; filename="'+safeFilename(session.filename)+'"',
     "cache-control":"private, no-store",
-    "x-content-type-options":"nosniff"
+    "x-content-type-options":"nosniff",
+    "x-wvs-download-mode":mode==="parallel"?"parallel-4":"single"
   }});
  }
 };
