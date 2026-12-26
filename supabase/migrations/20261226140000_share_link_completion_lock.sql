@@ -8,3 +8,29 @@ alter table public.share_link_videos enable row level security;
 revoke all on public.share_link_videos from public, anon, authenticated;
 grant all on public.share_link_videos to service_role;
 create index if not exists share_link_videos_video_idx on public.share_link_videos(video_id);
+
+create or replace function app_private.notify_customer_download_completed()
+returns trigger
+language plpgsql
+set search_path to 'pg_catalog', 'public', 'app_private'
+as $function$
+begin
+  if new.status='completed'
+     and new.completed_at is not null
+     and new.verified_at is not null
+     and new.bytes_transferred=new.bytes_expected
+     and new.transfer_verified=true
+     and (tg_op='INSERT' or old.status is distinct from 'completed') then
+    insert into public.customer_notifications
+      (customer_id,order_id,source_download_id,notification_type,title,message)
+    select o.customer_id,o.id,new.id,
+      'receiver_download_completed',
+      'Wedding video download completed',
+      'The server verified the full video transfer. Your original Google Drive file remains saved. The share link blocks only after every included video is transferred.'
+    from public.wedding_orders o
+    where o.id=new.order_id
+    on conflict (source_download_id) do nothing;
+  end if;
+  return new;
+end;
+$function$;
